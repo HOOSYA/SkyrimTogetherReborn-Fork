@@ -1,0 +1,45 @@
+<Window x:Class="SkyrimTogetherLauncher.VpsInstructionsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Настройка VPS-прокси"
+        Width="680" Height="640"
+        Background="{StaticResource BgBrush}"
+        WindowStartupLocation="CenterOwner"
+        FontFamily="{StaticResource BodyFont}">
+    <Grid Margin="24">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <TextBlock Grid.Row="0" Text="НАСТРОЙКА VPS-РЕЛЕЯ" Style="{StaticResource SectionHeaderText}" FontSize="20" />
+        <TextBlock Grid.Row="1" Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,0,0,12">
+            Скрипт ниже перенаправляет UDP-порт сервера с твоего VPS на домашний компьютер,
+            чтобы друзья подключались через стабильный адрес VPS, а не через твой динамический IP.
+        </TextBlock>
+
+        <Border Grid.Row="2" Background="#0A0908" BorderBrush="{StaticResource PanelBorderBrush}" BorderThickness="1" MinHeight="180">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <TextBlock x:Name="ScriptText" FontFamily="Consolas" FontSize="12"
+                           Foreground="{StaticResource TextBrush}" Padding="10" TextWrapping="NoWrap" />
+            </ScrollViewer>
+        </Border>
+
+        <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="0,10,0,14">
+            <Button Content="Скопировать скрипт" Style="{StaticResource GoldButton}" Click="OnCopyScriptClick" />
+        </StackPanel>
+
+        <Border Grid.Row="4" Background="#0A0908" BorderBrush="{StaticResource PanelBorderBrush}" BorderThickness="1">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <TextBlock x:Name="InstructionsText" FontFamily="Consolas" FontSize="12"
+                           Foreground="{StaticResource MutedTextBrush}" Padding="10" TextWrapping="Wrap" />
+            </ScrollViewer>
+        </Border>
+
+        <Button Grid.Row="5" Content="Закрыть" Style="{StaticResource GoldButton}" HorizontalAlignment="Right" Margin="0,14,0,0" Click="OnCloseClick" />
+    </Grid>
+</Window>

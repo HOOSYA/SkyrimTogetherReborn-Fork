@@ -17,9 +17,6 @@ public sealed class DependencyInstaller
     public const string SkseNexusPageUrl =
         "https://www.nexusmods.com/skyrimspecialedition/mods/30379?tab=files";
 
-    public const string DefaultStrReleaseZipUrl =
-        "https://github.com/tiltedphoques/TiltedEvolution/releases/download/v1.8.4/SkyrimTogether-1.8.4-windows-x64.zip";
-
     public static bool IsSkseInstalled(string gameRoot) =>
         File.Exists(Path.Combine(gameRoot, "skse64_loader.exe"));
 

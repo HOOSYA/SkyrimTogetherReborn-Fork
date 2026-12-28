@@ -20,7 +20,7 @@
       "PUBLIC_SERVERS": "Serveurs publics",
       "ERROR": {
         "CONNECTION": "Impossible de se connecter au serveur spécifié. Veuillez vous assurer que vous avez correctement entré l'adresse et que vous ne rencontrez pas de problèmes de réseau.",
-        "VERSION_MISMATCH": "Vous ne pouvez pas vous connecter au serveur car il ne dispose pas de la même version de Skyrim Together que vous.",
+        "VERSION_MISMATCH": "Vous ne pouvez pas vous connecter au serveur car il ne dispose pas de la même version de SkyrimX Coop que vous.",
         "INVALID_ADDRESS": "Le format de l'adresse est invalide. [Adresse:Port]"
       }
     },
