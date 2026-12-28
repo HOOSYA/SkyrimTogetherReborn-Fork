@@ -16,8 +16,8 @@ BEGIN
     BEGIN
         BLOCK "040904b0"
         BEGIN
-            VALUE "CompanyName", "Together Team"
-            VALUE "ProductName", "TogetherOnline"
+            VALUE "CompanyName", "SkyrimX Coop"
+            VALUE "ProductName", "SkyrimX Coop"
             VALUE "FileDescription", "Multiplayer mod for Bethesda games"
             VALUE "OriginalFilename", "launcher.exe"
             VALUE "ProductVersion",	BUILD_BRANCH "@" BUILD_COMMIT

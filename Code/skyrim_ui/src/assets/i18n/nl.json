@@ -20,7 +20,7 @@
       "PUBLIC_SERVERS": "Openbare servers",
       "ERROR": {
         "CONNECTION": "Kan niet verbinden met de desbetreffende server. Wees er zeker van dat je het juiste adres hebt ingevuld en dat je geen netwerkproblemen ondervind.",
-        "VERSION_MISMATCH": "Kan niet verbinden met de desbetreffende server omdat het niet dezelfde versie heeft van Skyrim Together als jij.",
+        "VERSION_MISMATCH": "Kan niet verbinden met de desbetreffende server omdat het niet dezelfde versie heeft van SkyrimX Coop als jij.",
         "INVALID_ADDRESS": "Het adres is in een ongeldig formaat."
       }
     },
@@ -30,7 +30,7 @@
       "CANCEL": "Annuleren",
       "ERROR": {
         "CONNECTION": "Kan niet verbinden met de desbetreffende server. Wees er zeker van dat je het juiste adres hebt ingevuld en dat je geen netwerkproblemen ondervind.",
-        "VERSION_MISMATCH": "Kan niet verbinden met de desbetreffende server omdat het niet dezelfde versie heeft van Skyrim Together als jij.",
+        "VERSION_MISMATCH": "Kan niet verbinden met de desbetreffende server omdat het niet dezelfde versie heeft van SkyrimX Coop als jij.",
         "INVALID_ADDRESS": "Het adres is in een ongeldig formaat."
       }
     },

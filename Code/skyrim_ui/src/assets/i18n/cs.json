@@ -19,7 +19,7 @@
       "PUBLIC_SERVERS": "Veřejné servery",
       "ERROR": {
         "CONNECTION": "Nepodařilo se připojit k zadanému serveru. Ujistěte se, že jste zadali správnou adresu a že nemáte problémy se sítí.",
-        "VERSION_MISMATCH": "Nelze se připojit k serveru, protože nemáte stejnou verzi Skyrim Together.",
+        "VERSION_MISMATCH": "Nelze se připojit k serveru, protože nemáte stejnou verzi SkyrimX Coop.",
         "INVALID_ADDRESS": "Adresa má špatný formát."
       }
     },

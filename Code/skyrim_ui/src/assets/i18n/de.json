@@ -19,7 +19,7 @@
       "PUBLIC_SERVERS": "Öffentliche Server",
       "ERROR": {
         "CONNECTION": "Es konnte keine Verbindung mit dem angegebenen Server hergestellt werden. Bitte vergewissere dich, dass du die richtige Adresse eingegeben hast und dass keine Netzwerkprobleme vorliegen.",
-        "VERSION_MISMATCH": "Es konnte keine Verbindung mit dem Server hergestellt werden, weil dieser eine andere Version von Skyrim Together verwendet.",
+        "VERSION_MISMATCH": "Es konnte keine Verbindung mit dem Server hergestellt werden, weil dieser eine andere Version von SkyrimX Coop verwendet.",
         "INVALID_ADDRESS": "Die Adresse hat ein ungültiges Format."
       }
     },

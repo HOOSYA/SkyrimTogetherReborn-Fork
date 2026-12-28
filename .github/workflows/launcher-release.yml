@@ -47,12 +47,12 @@ jobs:
 
       - name: Zip artifact
         shell: pwsh
-        run: Compress-Archive -Path publish/* -DestinationPath Dovahkiin-${{ steps.version.outputs.version }}-win-x64.zip
+        run: Compress-Archive -Path publish/* -DestinationPath SkyrimXCoop-${{ steps.version.outputs.version }}-win-x64.zip
 
       - name: Create release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: launcher-v${{ steps.version.outputs.version }}
           name: Launcher v${{ steps.version.outputs.version }}
-          files: Dovahkiin-${{ steps.version.outputs.version }}-win-x64.zip
+          files: SkyrimXCoop-${{ steps.version.outputs.version }}-win-x64.zip
           generate_release_notes: true

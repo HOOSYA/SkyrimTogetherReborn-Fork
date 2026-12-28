@@ -9,10 +9,12 @@
     <AssemblyName>SkyrimTogetherLauncher</AssemblyName>
     <RootNamespace>SkyrimTogetherLauncher</RootNamespace>
     <Version>0.1.0</Version>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
     <Resource Include="Assets\background.png" />
+    <Resource Include="Assets\app.ico" />
   </ItemGroup>
 
   <ItemGroup>

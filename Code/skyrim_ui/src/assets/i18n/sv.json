@@ -21,7 +21,7 @@
       "PUBLIC_SERVERS": "Publika servrar",
       "ERROR": {
         "CONNECTION": "Kunde inte ansluta till den specifika servern. Kontrollera att du skrivit in korrekt adress och att du inte har nätverksproblem för tillfället.",
-        "VERSION_MISMATCH": "Du kan inte ansluta till servern eftersom den inte har samma version av Skyrim Together som du.",
+        "VERSION_MISMATCH": "Du kan inte ansluta till servern eftersom den inte har samma version av SkyrimX Coop som du.",
         "INVALID_ADDRESS": "Adressen har felaktigt format."
       }
     },

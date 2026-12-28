@@ -19,7 +19,7 @@
       "PUBLIC_SERVERS": "Offentlige servere",
       "ERROR": {
         "CONNECTION": "Kunne ikke koble til den valgte serveren. Forsikre deg om at du har skrevet inn den rette nettaddressen og at du har netttilgang.",
-        "VERSION_MISMATCH": "Du kan kun koble til servere som kjører samme version av Skyrim Together som deg.",
+        "VERSION_MISMATCH": "Du kan kun koble til servere som kjører samme version av SkyrimX Coop som deg.",
         "INVALID_ADDRESS": "Addressen er ikke riktig formatert."
       }
     },
