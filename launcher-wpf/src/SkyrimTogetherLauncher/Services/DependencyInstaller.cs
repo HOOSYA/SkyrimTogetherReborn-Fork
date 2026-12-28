@@ -53,8 +53,16 @@ public sealed class DependencyInstaller
     }
 
     /// <summary>
-    /// Downloads and extracts the official STR release zip into the game's root folder.
-    /// The zip already mirrors the game's folder layout (Data\..., SkyrimTogetherReborn\...).
+    /// Top-level zip entries that belong next to SkyrimSE.exe (the launcher/server folder).
+    /// Everything else in the release zip (meshes, scripts, the ESPs, behavior files) is
+    /// actually the contents of the game's Data\ folder, flattened at the zip root.
+    /// </summary>
+    private static readonly string[] s_gameRootEntries = { "SkyrimTogetherReborn" };
+
+    /// <summary>
+    /// Downloads and extracts the official STR release zip, routing entries to where the
+    /// game actually expects them: most of the zip is the Data\ folder's contents with no
+    /// "Data\" prefix, while SkyrimTogetherReborn\ goes next to SkyrimSE.exe.
     /// </summary>
     public async Task InstallStrAsync(string gameRoot, string releaseZipUrl, IProgress<double>? progress, CancellationToken cancellationToken)
     {
@@ -62,7 +70,24 @@ public sealed class DependencyInstaller
         try
         {
             await DownloadFileAsync(releaseZipUrl, tempZip, progress, cancellationToken);
-            ZipFile.ExtractToDirectory(tempZip, gameRoot, overwriteFiles: true);
+
+            using var archive = ZipFile.OpenRead(tempZip);
+            var dataDir = Path.Combine(gameRoot, "Data");
+
+            foreach (var entry in archive.Entries)
+            {
+                if (entry.FullName.EndsWith('/'))
+                    continue; // directory marker, created implicitly below
+
+                var topLevel = entry.FullName.Split('/', 2)[0];
+                var destinationRoot = s_gameRootEntries.Contains(topLevel, StringComparer.OrdinalIgnoreCase)
+                    ? gameRoot
+                    : dataDir;
+
+                var destinationPath = Path.Combine(destinationRoot, entry.FullName.Replace('/', Path.DirectorySeparatorChar));
+                Directory.CreateDirectory(Path.GetDirectoryName(destinationPath)!);
+                entry.ExtractToFile(destinationPath, overwrite: true);
+            }
         }
         finally
         {
