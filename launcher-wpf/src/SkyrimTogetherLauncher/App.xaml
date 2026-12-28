@@ -13,6 +13,7 @@
             <local:InvertBoolConverter x:Key="Invert" />
             <local:BoolToVisibilityConverter x:Key="BoolToVisibility" />
             <local:RunningTextConverter x:Key="RunningText" />
+            <local:IntEqualsToVisibilityConverter x:Key="IntEqualsToVisibility" />
         </ResourceDictionary>
     </Application.Resources>
 </Application>
