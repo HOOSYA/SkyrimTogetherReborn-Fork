@@ -19,6 +19,9 @@ public partial class MainViewModel : ObservableObject
     private ServerManager? _serverManager;
 
     [ObservableProperty]
+    private int selectedTab;
+
+    [ObservableProperty]
     private string? gameRoot;
 
     [ObservableProperty]
