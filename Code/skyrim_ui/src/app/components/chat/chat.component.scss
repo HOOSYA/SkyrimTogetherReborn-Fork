@@ -1,0 +1,81 @@
+@use 'sass:color';
+@use 'env';
+
+@use 'functions/mod';
+@use 'functions/rem';
+
+:host {
+  display: contents;
+  flex-direction: column;
+}
+
+.app-chat-messages {
+  flex: 1 1 auto;
+  overflow-x: hidden;
+  overflow-y: scroll;
+  overflow-wrap: break-word;
+  padding-right: 0.1rem;
+  font-size: 1rem;
+
+  p {
+    margin: 0;
+    line-height: env.$size-line;
+    padding: (env.$size-gap * 0.2) (env.$size-gap * 0.5);
+    text-align: left;
+
+    &:nth-child(odd) {
+      background: color.adjust(
+        mod.mod(env.$color-background, 1),
+        $alpha: -0.97
+      );
+    }
+
+    &.system {
+      .app-chat-date,
+      .app-chat-message {
+        color: #9999ff;
+      }
+    }
+    &.dialogue {
+      .app-chat-message {
+        color: #00ff33;
+      }
+    }
+    &.party {
+      .app-chat-message {
+        color: #9affe6;
+      }
+    }
+    &.local {
+      .app-chat-message {
+        color: #eeff00;
+      }
+    }
+  }
+}
+
+.app-chat-name {
+  color: mod.mod(env.$color-background, 1);
+}
+
+.app-chat-message {
+  color: mod.mod(env.$color-background, 0.7);
+  user-select: text;
+}
+
+.app-chat-input {
+  display: flex;
+  flex: 0 0 (1rem + env.$size-gap);
+  margin-top: 0.1rem;
+  border-top: 0.1rem solid;
+  border-image: url('../../../assets/images/separator/single.svg') 3;
+
+  input {
+    flex: 1 1 auto;
+    border: 0;
+  }
+
+  button {
+    flex: 0 0 auto;
+  }
+}

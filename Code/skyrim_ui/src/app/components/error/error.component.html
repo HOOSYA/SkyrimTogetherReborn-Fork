@@ -1,0 +1,12 @@
+@if (error$ | async; as error) {
+  <app-popup>
+    <div class="error-content">
+      <p [innerHTML]="error"></p>
+      <app-action-buttons>
+        <button (click)="removeError()" data-style-ornament="simple">
+          {{ 'COMPONENT.ERROR.OK' | transloco }}
+        </button>
+      </app-action-buttons>
+    </div>
+  </app-popup>
+}

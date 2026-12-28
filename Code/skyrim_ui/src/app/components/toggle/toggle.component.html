@@ -1,0 +1,12 @@
+<span (click)="clickToggle()">
+  @if (isShow) {
+    ▼
+  } @else {
+    ►
+  }
+  {{ title }}
+</span>
+
+@if (isShow) {
+  <ng-content></ng-content>
+}
