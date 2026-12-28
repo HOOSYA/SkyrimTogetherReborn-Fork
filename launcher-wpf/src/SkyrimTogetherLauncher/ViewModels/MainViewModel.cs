@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
@@ -22,6 +23,7 @@ public partial class MainViewModel : ObservableObject
     private readonly VpsRelayChecker _vpsChecker = new();
     private readonly GitHubUpdateChecker _updateChecker = new();
     private readonly SelfUpdater _selfUpdater = new();
+    private readonly NexusApiClient _nexusClient = new();
     private readonly DispatcherTimer _pollTimer;
 
     private ServerManager? _serverManager;
@@ -81,6 +83,30 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty]
     private string updateStatus = "";
 
+    [ObservableProperty]
+    private string? nexusApiKey;
+
+    [ObservableProperty]
+    private bool isNexusConnected;
+
+    [ObservableProperty]
+    private bool isNexusPremium;
+
+    [ObservableProperty]
+    private string? nexusUserName;
+
+    [ObservableProperty]
+    private string modsStatus = "Введи свой API-ключ Nexus (бесплатный, из настроек аккаунта), чтобы увидеть моды.";
+
+    [ObservableProperty]
+    private bool isLoadingMods;
+
+    [ObservableProperty]
+    private NexusMod? selectedMod;
+
+    public ObservableCollection<NexusMod> Mods { get; } = [];
+    public ObservableCollection<NexusFile> SelectedModFiles { get; } = [];
+
     public MainViewModel()
     {
         SelfUpdater.CleanupPreviousUpdate();
@@ -89,6 +115,8 @@ public partial class MainViewModel : ObservableObject
         gameRoot = _settings.GameRoot;
         vpsHost = _settings.VpsHost;
         vpsPort = _settings.VpsPort;
+        nexusApiKey = _settings.NexusApiKey;
+        _nexusClient.ApiKey = nexusApiKey;
 
         RefreshDependencyState();
 
@@ -192,14 +220,21 @@ public partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void InstallSkseFromFile(string archivePath)
+    private void InstallSkseFromFile()
     {
-        if (string.IsNullOrWhiteSpace(GameRoot) || string.IsNullOrWhiteSpace(archivePath))
+        if (string.IsNullOrWhiteSpace(GameRoot))
+        {
+            StatusMessage = "Сначала укажи папку игры.";
+            return;
+        }
+
+        var dialog = new OpenFileDialog { Title = "Выбери скачанный архив SKSE", Filter = "Архивы (*.7z;*.zip;*.rar)|*.7z;*.zip;*.rar" };
+        if (dialog.ShowDialog() != true)
             return;
 
         try
         {
-            _dependencyInstaller.InstallSkseFromArchive(archivePath, GameRoot);
+            _dependencyInstaller.InstallSkseFromArchive(dialog.FileName, GameRoot);
             StatusMessage = "SKSE установлен.";
         }
         catch (IOException ex)
@@ -340,6 +375,166 @@ public partial class MainViewModel : ObservableObject
         finally
         {
             IsUpdating = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task ConnectNexusAsync()
+    {
+        if (string.IsNullOrWhiteSpace(NexusApiKey))
+        {
+            ModsStatus = "Введи API-ключ.";
+            return;
+        }
+
+        ModsStatus = "Проверяю ключ...";
+        _nexusClient.ApiKey = NexusApiKey;
+        try
+        {
+            var user = await _nexusClient.ValidateKeyAsync(CancellationToken.None);
+            IsNexusConnected = true;
+            IsNexusPremium = user.IsPremium;
+            NexusUserName = user.Name;
+            _settings.NexusApiKey = NexusApiKey;
+            _settings.Save();
+
+            ModsStatus = $"Подключено как {user.Name}{(user.IsPremium ? " (Premium)" : "")}.";
+            await LoadTrendingModsAsync();
+        }
+        catch (NexusApiException ex)
+        {
+            IsNexusConnected = false;
+            ModsStatus = ex.Message;
+        }
+    }
+
+    [RelayCommand]
+    private async Task LoadTrendingModsAsync() => await LoadModsAsync(_nexusClient.GetTrendingAsync);
+
+    [RelayCommand]
+    private async Task LoadLatestAddedModsAsync() => await LoadModsAsync(_nexusClient.GetLatestAddedAsync);
+
+    [RelayCommand]
+    private async Task LoadLatestUpdatedModsAsync() => await LoadModsAsync(_nexusClient.GetLatestUpdatedAsync);
+
+    private async Task LoadModsAsync(Func<CancellationToken, Task<List<NexusMod>>> fetch)
+    {
+        if (!IsNexusConnected)
+        {
+            ModsStatus = "Сначала подключи Nexus API-ключ.";
+            return;
+        }
+
+        IsLoadingMods = true;
+        Mods.Clear();
+        SelectedModFiles.Clear();
+        SelectedMod = null;
+        try
+        {
+            var mods = await fetch(CancellationToken.None);
+            foreach (var mod in mods)
+                Mods.Add(mod);
+            ModsStatus = $"Нашёл {mods.Count} модов.";
+        }
+        catch (NexusApiException ex)
+        {
+            ModsStatus = ex.Message;
+        }
+        catch (HttpRequestException ex)
+        {
+            ModsStatus = $"Ошибка сети: {ex.Message}";
+        }
+        finally
+        {
+            IsLoadingMods = false;
+        }
+    }
+
+    partial void OnSelectedModChanged(NexusMod? value) => _ = LoadSelectedModFilesAsync(value);
+
+    private async Task LoadSelectedModFilesAsync(NexusMod? mod)
+    {
+        SelectedModFiles.Clear();
+        if (mod is null)
+            return;
+
+        try
+        {
+            var files = await _nexusClient.GetFilesAsync(mod.ModId, CancellationToken.None);
+            foreach (var file in files)
+                SelectedModFiles.Add(file);
+        }
+        catch (NexusApiException ex)
+        {
+            ModsStatus = ex.Message;
+        }
+    }
+
+    [RelayCommand]
+    private void OpenModPage(NexusMod mod) =>
+        Process.Start(new ProcessStartInfo(NexusApiClient.BuildModPageUrl(mod.ModId)) { UseShellExecute = true });
+
+    [RelayCommand]
+    private async Task InstallModFileAsync(NexusFile file)
+    {
+        if (SelectedMod is null || string.IsNullOrWhiteSpace(GameRoot))
+        {
+            ModsStatus = "Сначала укажи папку игры в Настройках.";
+            return;
+        }
+
+        if (!IsNexusPremium)
+        {
+            ModsStatus = "Без Premium скачивание только вручную — открываю страницу мода, нажми «Установить из файла» после скачивания.";
+            OpenModPage(SelectedMod);
+            return;
+        }
+
+        ModsStatus = $"Скачиваю {file.Name}...";
+        var tempFile = Path.Combine(Path.GetTempPath(), $"nexus-mod-{Guid.NewGuid():N}-{file.FileName}");
+        try
+        {
+            var downloadUrl = await _nexusClient.GetPremiumDownloadLinkAsync(SelectedMod.ModId, file.FileId, CancellationToken.None);
+            await _dependencyInstaller.DownloadFileAsync(downloadUrl, tempFile, null, CancellationToken.None);
+            _dependencyInstaller.InstallModArchive(tempFile, GameRoot);
+            ModsStatus = $"Мод «{SelectedMod.Name}» установлен.";
+        }
+        catch (NexusApiException ex)
+        {
+            ModsStatus = ex.Message;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException)
+        {
+            ModsStatus = $"Не удалось установить: {ex.Message}";
+        }
+        finally
+        {
+            if (File.Exists(tempFile))
+                File.Delete(tempFile);
+        }
+    }
+
+    [RelayCommand]
+    private void InstallModFromFile()
+    {
+        if (string.IsNullOrWhiteSpace(GameRoot))
+        {
+            ModsStatus = "Сначала укажи папку игры в Настройках.";
+            return;
+        }
+
+        var dialog = new OpenFileDialog { Title = "Выбери скачанный архив мода", Filter = "Архивы (*.7z;*.zip;*.rar)|*.7z;*.zip;*.rar" };
+        if (dialog.ShowDialog() != true)
+            return;
+
+        try
+        {
+            _dependencyInstaller.InstallModArchive(dialog.FileName, GameRoot);
+            ModsStatus = "Мод установлен из файла.";
+        }
+        catch (IOException ex)
+        {
+            ModsStatus = $"Не удалось установить: {ex.Message}";
         }
     }
 }

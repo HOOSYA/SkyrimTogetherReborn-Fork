@@ -12,6 +12,7 @@
             <local:BoolToStatusBrushConverter x:Key="BoolToStatusBrush" />
             <local:InvertBoolConverter x:Key="Invert" />
             <local:BoolToVisibilityConverter x:Key="BoolToVisibility" />
+            <local:InvertBoolToVisibilityConverter x:Key="InvertBoolToVisibility" />
             <local:RunningTextConverter x:Key="RunningText" />
             <local:IntEqualsToVisibilityConverter x:Key="IntEqualsToVisibility" />
         </ResourceDictionary>

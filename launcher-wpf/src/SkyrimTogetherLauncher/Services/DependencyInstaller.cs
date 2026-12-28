@@ -127,4 +127,47 @@ public sealed class DependencyInstaller
 
         return Path.Combine(segments);
     }
+
+    private static readonly string[] s_dataSubfolders =
+    {
+        "meshes", "textures", "scripts", "sound", "interface", "seq", "music", "strings", "video", "skse", "data",
+    };
+
+    /// <summary>
+    /// Extracts a downloaded mod archive (.zip/.7z/.rar, as distributed by Nexus) into the game's
+    /// Data\ folder. Most mod archives already mirror Data\'s own layout at their root; some wrap
+    /// everything in one extra "mod name" folder first, which we detect and strip.
+    /// </summary>
+    public void InstallModArchive(string archivePath, string gameRoot)
+    {
+        using var archive = ArchiveFactory.Open(archivePath);
+        var entries = archive.Entries.Where(e => !e.IsDirectory).ToList();
+
+        var looksWrapped = entries.Count > 0 && entries.All(e =>
+        {
+            var firstSegment = (e.Key ?? string.Empty).Replace('/', Path.DirectorySeparatorChar)
+                .Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "";
+            return !s_dataSubfolders.Contains(firstSegment, StringComparer.OrdinalIgnoreCase)
+                && !firstSegment.EndsWith(".esp", StringComparison.OrdinalIgnoreCase)
+                && !firstSegment.EndsWith(".esl", StringComparison.OrdinalIgnoreCase)
+                && !firstSegment.EndsWith(".esm", StringComparison.OrdinalIgnoreCase)
+                && !firstSegment.EndsWith(".bsa", StringComparison.OrdinalIgnoreCase);
+        });
+
+        var dataDir = Path.Combine(gameRoot, "Data");
+        foreach (var entry in entries)
+        {
+            var normalized = (entry.Key ?? string.Empty).Replace('/', Path.DirectorySeparatorChar);
+            var segments = normalized.Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries);
+            if (segments.Length == 0)
+                continue;
+
+            if (looksWrapped && segments.Length > 1)
+                segments = segments.Skip(1).ToArray();
+
+            var destination = Path.Combine(dataDir, Path.Combine(segments));
+            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+            entry.WriteToFile(destination, new ExtractionOptions { Overwrite = true });
+        }
+    }
 }
