@@ -40,14 +40,26 @@ jobs:
         with:
           path: release-files
           pattern: "SkyrimTogether-*"
-          merge-multiple: true
+          # Keep each artifact in its own subdirectory (no merge-multiple): artifacts uploaded
+          # without archive:true (true only for tag-triggered upstream runs) arrive pre-extracted
+          # as a folder rather than a .zip blob, so we always re-zip the right folder ourselves
+          # below instead of assuming a .zip file exists inside.
 
-      - name: Rename asset to a stable name
+      - name: Package into a stable zip name
         run: |
           mkdir -p out
-          zip_file="$(find release-files -maxdepth 1 -name '*windows-x64.zip' ! -name '*debug-symbols*' | head -n1)"
-          test -n "$zip_file"
-          cp "$zip_file" "out/SkyrimXCoop-${{ steps.version.outputs.version }}-windows-x64.zip"
+          dest="out/SkyrimXCoop-${{ steps.version.outputs.version }}-windows-x64.zip"
+
+          zip_file="$(find release-files -maxdepth 1 -mindepth 1 -type f -iname '*windows-x64*.zip' ! -iname '*debug-symbols*' | head -n1)"
+          if [ -n "$zip_file" ]; then
+            cp "$zip_file" "$dest"
+          else
+            # Tag-triggered upstream runs upload a real .zip; workflow_dispatch runs (no
+            # archive:true) arrive pre-extracted as a plain folder instead, so zip it ourselves.
+            build_dir="$(find release-files -maxdepth 1 -mindepth 1 -type d -iname '*windows-x64*' ! -iname '*debug-symbols*' | head -n1)"
+            test -n "$build_dir"
+            (cd "$build_dir" && zip -r -q "$GITHUB_WORKSPACE/$dest" .)
+          fi
 
       - name: Create GitHub Release
         env:
