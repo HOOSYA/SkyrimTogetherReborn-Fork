@@ -13,7 +13,7 @@ namespace SkyrimTogetherLauncher.ViewModels;
 
 public partial class MainViewModel : ObservableObject
 {
-    public const string CurrentVersion = "0.2.1";
+    public const string CurrentVersion = "0.2.2";
     private const string RepoOwnerSlashName = "HOOSYA/SkyrimTogetherReborn-Fork";
     private const string LauncherTagPrefix = "launcher-v";
     private const string StrTagPrefix = "str-v";
@@ -269,7 +269,17 @@ public partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void StartServer() => _serverManager?.Start();
+    private void StartServer()
+    {
+        try
+        {
+            _serverManager?.Start();
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            StatusMessage = $"Не удалось запустить сервер: {ex.Message}";
+        }
+    }
 
     [RelayCommand]
     private void StopServer() => _serverManager?.Stop();

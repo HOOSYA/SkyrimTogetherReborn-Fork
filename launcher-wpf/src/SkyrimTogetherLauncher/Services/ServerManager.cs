@@ -29,6 +29,9 @@ public sealed class ServerManager
         if (IsRunning())
             return;
 
+        if (!File.Exists(ServerExe))
+            throw new FileNotFoundException("SkyrimTogetherServer.exe не найден — сначала установи мод в Настройках.", ServerExe);
+
         Process.Start(new ProcessStartInfo(ServerExe)
         {
             WorkingDirectory = ServerDir,
