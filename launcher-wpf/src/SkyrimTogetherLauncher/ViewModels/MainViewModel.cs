@@ -190,10 +190,25 @@ public partial class MainViewModel : ObservableObject
             return;
         }
 
+        if (Process.GetProcessesByName("SkyrimTogether").Length > 0 || Process.GetProcessesByName("SkyrimSE").Length > 0)
+        {
+            StatusMessage = "Сначала закрой игру — иначе Windows не даст перезаписать файлы, которые она использует.";
+            return;
+        }
+
         IsInstalling = true;
         StatusMessage = "Ищу последнюю сборку нашего форка...";
         try
         {
+            if (_serverManager?.IsRunning() == true)
+            {
+                StatusMessage = "Останавливаю сервер перед обновлением...";
+                _serverManager.Stop();
+                // Windows keeps the exe's file handle open briefly after the process exits.
+                for (var i = 0; i < 20 && _serverManager.IsRunning(); i++)
+                    await Task.Delay(100, cancellationToken: CancellationToken.None);
+            }
+
             var release = await _updateChecker.GetLatestReleaseByTagPrefixAsync(RepoOwnerSlashName, StrTagPrefix, CancellationToken.None);
             var asset = release?.Assets.FirstOrDefault(a => a.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase));
             if (asset is null)

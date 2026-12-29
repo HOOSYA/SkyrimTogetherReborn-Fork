@@ -28,25 +28,53 @@ public sealed class DependencyInstaller
         Process.Start(new ProcessStartInfo(SkseNexusPageUrl) { UseShellExecute = true });
     }
 
+    /// <summary>
+    /// Downloads to a ".part" file first and only renames to the final path once complete, so a
+    /// retry after a failed/cancelled download can tell a finished file from a half-written one.
+    /// If <paramref name="destinationPath"/> already exists with the right size, skips the
+    /// network entirely - slow connections shouldn't have to re-download after an unrelated
+    /// failure (e.g. the target file being locked) elsewhere in the same install.
+    /// </summary>
     public async Task DownloadFileAsync(string url, string destinationPath, IProgress<double>? progress, CancellationToken cancellationToken)
     {
+        using var headRequest = new HttpRequestMessage(HttpMethod.Head, url);
+        long expectedSize = -1;
+        try
+        {
+            using var headResponse = await s_http.SendAsync(headRequest, cancellationToken);
+            if (headResponse.IsSuccessStatusCode)
+                expectedSize = headResponse.Content.Headers.ContentLength ?? -1;
+        }
+        catch (HttpRequestException) { }
+
+        if (expectedSize > 0 && File.Exists(destinationPath) && new FileInfo(destinationPath).Length == expectedSize)
+        {
+            progress?.Report(1.0);
+            return;
+        }
+
+        var partPath = destinationPath + ".part";
+
         using var response = await s_http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
         response.EnsureSuccessStatusCode();
 
-        var totalBytes = response.Content.Headers.ContentLength ?? -1L;
-        await using var source = await response.Content.ReadAsStreamAsync(cancellationToken);
-        await using var destination = File.Create(destinationPath);
-
-        var buffer = new byte[81920];
-        long totalRead = 0;
-        int read;
-        while ((read = await source.ReadAsync(buffer, cancellationToken)) > 0)
+        var totalBytes = response.Content.Headers.ContentLength ?? expectedSize;
+        await using (var source = await response.Content.ReadAsStreamAsync(cancellationToken))
+        await using (var destination = File.Create(partPath))
         {
-            await destination.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
-            totalRead += read;
-            if (totalBytes > 0)
-                progress?.Report((double)totalRead / totalBytes);
+            var buffer = new byte[81920];
+            long totalRead = 0;
+            int read;
+            while ((read = await source.ReadAsync(buffer, cancellationToken)) > 0)
+            {
+                await destination.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+                totalRead += read;
+                if (totalBytes > 0)
+                    progress?.Report((double)totalRead / totalBytes);
+            }
         }
+
+        File.Move(partPath, destinationPath, overwrite: true);
     }
 
     /// <summary>
@@ -63,12 +91,16 @@ public sealed class DependencyInstaller
     /// </summary>
     public async Task InstallStrAsync(string gameRoot, string releaseZipUrl, IProgress<double>? progress, CancellationToken cancellationToken)
     {
-        var tempZip = Path.Combine(Path.GetTempPath(), $"str-release-{Guid.NewGuid():N}.zip");
-        try
-        {
-            await DownloadFileAsync(releaseZipUrl, tempZip, progress, cancellationToken);
+        // Named after the URL (not a fresh Guid per call) and only deleted after a successful
+        // extraction, so retrying after an unrelated failure (e.g. a locked target file) reuses
+        // the already-downloaded bytes instead of re-downloading on a slow connection.
+        var cacheKey = Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(System.Text.Encoding.UTF8.GetBytes(releaseZipUrl)))[..16];
+        var tempZip = Path.Combine(Path.GetTempPath(), $"str-release-{cacheKey}.zip");
 
-            using var archive = ZipFile.OpenRead(tempZip);
+        await DownloadFileAsync(releaseZipUrl, tempZip, progress, cancellationToken);
+
+        using (var archive = ZipFile.OpenRead(tempZip))
+        {
             var dataDir = Path.Combine(gameRoot, "Data");
 
             foreach (var entry in archive.Entries)
@@ -90,11 +122,8 @@ public sealed class DependencyInstaller
                 entry.ExtractToFile(destinationPath, overwrite: true);
             }
         }
-        finally
-        {
-            if (File.Exists(tempZip))
-                File.Delete(tempZip);
-        }
+
+        File.Delete(tempZip);
     }
 
     /// <summary>

@@ -116,6 +116,7 @@
                 <RowDefinition Height="40" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
             <!-- Custom title bar -->
@@ -215,8 +216,8 @@
                     <Grid Margin="36,28,36,32" Visibility="{Binding SelectedTab, Converter={StaticResource IntEqualsToVisibility}, ConverterParameter=0}">
                         <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
                             <TextBlock Text="СОВМЕСТНАЯ ИГРА" Style="{StaticResource SectionHeaderText}" FontSize="26" HorizontalAlignment="Center" />
-                            <TextBlock Text="{Binding StatusMessage}" Style="{StaticResource MutedText}" Margin="0,8,0,28"
-                                       TextWrapping="Wrap" HorizontalAlignment="Center" TextAlignment="Center" MaxWidth="420" />
+                            <TextBox Text="{Binding StatusMessage, Mode=OneWay}" Style="{StaticResource StatusBarText}" Margin="0,8,0,28"
+                                     TextAlignment="Center" HorizontalAlignment="Center" MaxWidth="420" Foreground="{StaticResource MutedTextBrush}" />
                             <Button Content="ИГРАТЬ" Style="{StaticResource PrimaryPlayButton}" HorizontalAlignment="Center"
                                     Command="{Binding PlayCommand}" />
 
@@ -278,7 +279,7 @@
                                     <Button Content="Инструкция по настройке" Style="{StaticResource GoldButton}" Margin="10,0,0,0"
                                             Command="{Binding OpenVpsInstructionsCommand}" />
                                 </StackPanel>
-                                <TextBlock Text="{Binding VpsStatus}" Style="{StaticResource MutedText}" Margin="0,12,0,0" TextWrapping="Wrap" />
+                                <TextBox Text="{Binding VpsStatus, Mode=OneWay}" Style="{StaticResource StatusBarText}" Margin="0,12,0,0" Foreground="{StaticResource MutedTextBrush}" />
                             </StackPanel>
                         </Border>
                     </Grid>
@@ -361,7 +362,7 @@
                                 <Button Content="Обновлённые" Style="{StaticResource GoldButton}" Margin="10,0,0,0" Command="{Binding LoadLatestUpdatedModsCommand}" />
                                 <Button Content="Установить из файла" Style="{StaticResource GoldButton}" Margin="10,0,0,0" Command="{Binding InstallModFromFileCommand}" />
                             </StackPanel>
-                            <TextBlock Text="{Binding ModsStatus}" Style="{StaticResource MutedText}" Margin="0,10,0,0" TextWrapping="Wrap" />
+                            <TextBox Text="{Binding ModsStatus, Mode=OneWay}" Style="{StaticResource StatusBarText}" Margin="0,10,0,0" Foreground="{StaticResource MutedTextBrush}" />
                         </StackPanel>
 
                         <Grid Grid.Row="2" Visibility="{Binding IsNexusConnected, Converter={StaticResource BoolToVisibility}}">
@@ -432,6 +433,35 @@
                     </Grid>
                 </Grid>
             </Grid>
+
+            <!-- Persistent status bar: always visible regardless of which tab is open, so an
+                 action triggered from Settings (e.g. installing SKSE) still shows its result
+                 even after switching tabs, and any download always has a visible progress. -->
+            <Border Grid.Row="3" Background="#0D0B09" BorderBrush="{StaticResource PanelBorderBrush}" BorderThickness="0,1,0,0">
+                <Grid Margin="18,8">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <TextBlock Grid.Row="0" Grid.Column="0" Text="⏳ " FontSize="12" VerticalAlignment="Center"
+                               Visibility="{Binding IsInstalling, Converter={StaticResource BoolToVisibility}}" />
+                    <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding StatusMessage, Mode=OneWay}" Style="{StaticResource StatusBarText}" />
+
+                    <Grid Grid.Row="1" Grid.Column="1" Margin="0,6,0,0" Visibility="{Binding IsInstalling, Converter={StaticResource BoolToVisibility}}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <ProgressBar Grid.Column="0" Style="{StaticResource StatusProgressBar}" Value="{Binding InstallProgress, Mode=OneWay}" Maximum="1" />
+                        <TextBlock Grid.Column="1" Text="{Binding InstallProgress, StringFormat={}{0:P0}}" Style="{StaticResource MutedText}" Margin="10,-3,0,0" />
+                    </Grid>
+                </Grid>
+            </Border>
         </Grid>
     </Border>
 </Window>
