@@ -165,7 +165,11 @@ GameServer::GameServer(Console::ConsoleRegistry& aConsole) noexcept
     s_pInstance = this;
 
     auto port = uServerPort.value_as<uint16_t>();
-    while (!Host(port, GetUserTickRate()))
+    // Bind IPv4-only: a dual-stack "::" socket relies on the OS disabling IPV6_V6ONLY, which
+    // Windows does NOT do by default - IPv4 connection attempts (the only kind players actually
+    // make, by IP or through Steam relay) get silently dropped before they ever reach the
+    // GameNetworkingSockets connection callback, with no trace in the log.
+    while (!Host(port, GetUserTickRate(), false))
     {
         spdlog::warn("Port {} is already in use, trying {}", port, port + 1);
         port++;

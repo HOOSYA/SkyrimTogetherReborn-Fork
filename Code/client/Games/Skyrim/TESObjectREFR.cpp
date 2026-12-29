@@ -1021,8 +1021,16 @@ bool TP_MAKE_THISCALL(HookActivate, TESObjectREFR, TESObjectREFR* apActivator, u
 {
     Actor* pActivator = Cast<Actor>(apActivator);
 
+    // Other players are spawned as regular NPC-form actors, so without this check the engine
+    // treats them like any other NPC: sneak-activating one opens the vanilla Pickpocket/Steal
+    // menu against their live inventory. Block activation outright rather than letting it
+    // through as if the target actor were an ordinary, lootable NPC.
+    Actor* pTarget = Cast<Actor>(apThis);
+    if (pTarget && pTarget->GetExtension()->IsRemotePlayer())
+        return false;
+
     // Exclude books from activation since only reading them removes them from the cell
-    // Note: Books are now unsynced 
+    // Note: Books are now unsynced
     if (pActivator && apThis->baseForm->formType != FormType::Book)
     {
         auto openState = TESObjectREFR::kNone;
