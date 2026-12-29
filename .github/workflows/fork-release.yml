@@ -3,13 +3,13 @@ name: Build and release our fork
 on:
   push:
     tags:
-      - "str-v*"
+      - "skyrimx-v*"
   workflow_dispatch:
     inputs:
       version:
-        description: "Release version (e.g. 1.8.4-fix1)"
+        description: "Release version (e.g. 0.2.2)"
         required: true
-        default: "1.8.4-fix1"
+        default: "0.2.2"
 
 jobs:
   build-windows:
@@ -31,7 +31,7 @@ jobs:
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             version="${{ inputs.version }}"
           else
-            version="${GITHUB_REF_NAME#str-v}"
+            version="${GITHUB_REF_NAME#skyrimx-v}"
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
@@ -69,7 +69,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          gh release create "str-v${{ steps.version.outputs.version }}" \
+          gh release create "skyrimx-v${{ steps.version.outputs.version }}" \
             ./out/SkyrimXCoop-${{ steps.version.outputs.version }}-windows-x64.zip \
             --generate-notes \
             --title "SkyrimX Coop build ${{ steps.version.outputs.version }}"
