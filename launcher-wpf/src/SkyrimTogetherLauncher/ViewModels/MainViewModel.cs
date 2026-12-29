@@ -96,6 +96,9 @@ public partial class MainViewModel : ObservableObject
     private string? nexusUserName;
 
     [ObservableProperty]
+    private bool isEditingNexusKey = true;
+
+    [ObservableProperty]
     private string modsStatus = "Введи свой API-ключ Nexus (бесплатный, из настроек аккаунта), чтобы увидеть моды.";
 
     [ObservableProperty]
@@ -125,6 +128,9 @@ public partial class MainViewModel : ObservableObject
         _pollTimer.Start();
 
         _ = CheckForUpdatesAsync();
+
+        if (!string.IsNullOrWhiteSpace(NexusApiKey))
+            _ = ConnectNexusAsync();
     }
 
     private void Poll()
@@ -379,6 +385,9 @@ public partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private void ChangeNexusKey() => IsEditingNexusKey = true;
+
+    [RelayCommand]
     private async Task ConnectNexusAsync()
     {
         if (string.IsNullOrWhiteSpace(NexusApiKey))
@@ -393,6 +402,7 @@ public partial class MainViewModel : ObservableObject
         {
             var user = await _nexusClient.ValidateKeyAsync(CancellationToken.None);
             IsNexusConnected = true;
+            IsEditingNexusKey = false;
             IsNexusPremium = user.IsPremium;
             NexusUserName = user.Name;
             _settings.NexusApiKey = NexusApiKey;
@@ -404,6 +414,7 @@ public partial class MainViewModel : ObservableObject
         catch (NexusApiException ex)
         {
             IsNexusConnected = false;
+            IsEditingNexusKey = true;
             ModsStatus = ex.Message;
         }
     }

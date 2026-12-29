@@ -34,6 +34,7 @@ public sealed class ServerManager
             WorkingDirectory = ServerDir,
             UseShellExecute = false,
             CreateNoWindow = true,
+            WindowStyle = ProcessWindowStyle.Hidden,
         });
     }
 

@@ -55,6 +55,15 @@ public sealed class InvertBoolToVisibilityConverter : IValueConverter
         throw new NotSupportedException();
 }
 
+public sealed class PremiumBadgeConverter : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object parameter, CultureInfo culture) =>
+        value is true ? " · Premium" : "";
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
+}
+
 public sealed class IntEqualsToVisibilityConverter : IValueConverter
 {
     public object Convert(object? value, Type targetType, object parameter, CultureInfo culture)
