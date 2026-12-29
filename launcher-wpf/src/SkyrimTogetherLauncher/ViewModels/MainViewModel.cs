@@ -13,7 +13,7 @@ namespace SkyrimTogetherLauncher.ViewModels;
 
 public partial class MainViewModel : ObservableObject
 {
-    public const string CurrentVersion = "0.1.0";
+    public const string CurrentVersion = "0.2.0";
     private const string RepoOwnerSlashName = "HOOSYA/SkyrimTogetherReborn-Fork";
     private const string LauncherTagPrefix = "launcher-v";
     private const string StrTagPrefix = "str-v";
@@ -346,13 +346,17 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
+    [RelayCommand]
     private async Task CheckForUpdatesAsync()
     {
         try
         {
             var release = await _updateChecker.GetLatestReleaseByTagPrefixAsync(RepoOwnerSlashName, LauncherTagPrefix, CancellationToken.None);
             if (release is null || !GitHubUpdateChecker.IsNewer(CurrentVersion, release.TagName, LauncherTagPrefix))
+            {
+                IsUpdateAvailable = false;
                 return;
+            }
 
             _pendingRelease = release;
             LatestVersion = release.TagName[LauncherTagPrefix.Length..];
