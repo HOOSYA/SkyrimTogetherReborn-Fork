@@ -48,11 +48,12 @@ jobs:
           git submodule sync --recursive
           git submodule update --init --force --recursive --depth=1
 
-      - name: Checkout master on tag push
+      - name: Checkout default branch on tag push
         if: github.ref_type == 'tag'
         run: |
-          test "$(git rev-parse HEAD)" = "$(git rev-parse origin/master)"
-          git checkout -B master HEAD
+          default_branch="${{ github.event.repository.default_branch }}"
+          test "$(git rev-parse HEAD)" = "$(git rev-parse "origin/$default_branch")"
+          git checkout -B "$default_branch" HEAD
 
       - name: Resolve artifact version
         if: ${{ inputs.upload-build-for-next-job }}
