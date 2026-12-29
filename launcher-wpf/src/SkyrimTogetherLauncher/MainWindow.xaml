@@ -79,6 +79,28 @@
             <Setter Property="Foreground" Value="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem}, Path=Foreground}" />
         </Style>
 
+        <Style x:Key="ModListItem" TargetType="ListBoxItem">
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="Border" Background="Transparent" BorderBrush="{StaticResource PanelBorderBrush}" BorderThickness="0,0,0,1">
+                            <ContentPresenter Margin="12,10" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Border" Property="Background" Value="#1C1712" />
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Border" Property="Background" Value="#15120D" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <Style x:Key="NavLabel" TargetType="TextBlock">
             <Setter Property="FontFamily" Value="{StaticResource DisplayFont}" />
             <Setter Property="FontSize" Value="13" />
@@ -178,13 +200,13 @@
 
                 <!-- Content -->
                 <Grid Grid.Column="1" Background="#000000">
-                    <Image Source="Assets/background.png" Stretch="UniformToFill" Opacity="0.16" />
+                    <Image Source="Assets/background.png" Stretch="UniformToFill" Opacity="0.85" />
                     <Rectangle>
                         <Rectangle.Fill>
                             <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                                <GradientStop Color="#FF000000" Offset="0" />
-                                <GradientStop Color="#E6000000" Offset="0.4" />
-                                <GradientStop Color="#FF000000" Offset="1" />
+                                <GradientStop Color="#CC000000" Offset="0" />
+                                <GradientStop Color="#59000000" Offset="0.4" />
+                                <GradientStop Color="#E6000000" Offset="1" />
                             </LinearGradientBrush>
                         </Rectangle.Fill>
                     </Rectangle>
@@ -312,14 +334,28 @@
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
 
-                        <TextBlock Grid.Row="0" Text="МОДЫ С NEXUS" Style="{StaticResource SectionHeaderText}" FontSize="22" />
+                        <Grid Grid.Row="0" Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="МОДЫ С NEXUS" Style="{StaticResource SectionHeaderText}" FontSize="22" />
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center"
+                                        Visibility="{Binding IsNexusConnected, Converter={StaticResource BoolToVisibility}}">
+                                <TextBlock Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="0,0,10,0">
+                                    <Run Text="{Binding NexusUserName, Mode=OneWay}" />
+                                    <Run Text="{Binding IsNexusPremium, Converter={StaticResource PremiumBadge}, Mode=OneWay}" />
+                                </TextBlock>
+                                <Button Content="Сменить ключ" Style="{StaticResource GoldButton}" Padding="12,4" Command="{Binding ChangeNexusKeyCommand}" />
+                            </StackPanel>
+                        </Grid>
 
                         <StackPanel Grid.Row="1" Margin="0,0,0,16">
-                            <StackPanel Orientation="Horizontal" Visibility="{Binding IsNexusConnected, Converter={StaticResource InvertBoolToVisibility}}">
+                            <StackPanel Orientation="Horizontal" Visibility="{Binding IsEditingNexusKey, Converter={StaticResource BoolToVisibility}}">
                                 <TextBox Width="320" Text="{Binding NexusApiKey, UpdateSourceTrigger=PropertyChanged}" />
                                 <Button Content="Подключить" Style="{StaticResource GoldButton}" Margin="10,0,0,0" Command="{Binding ConnectNexusCommand}" />
                             </StackPanel>
-                            <StackPanel Orientation="Horizontal" Visibility="{Binding IsNexusConnected, Converter={StaticResource BoolToVisibility}}">
+                            <StackPanel Orientation="Horizontal" Visibility="{Binding IsNexusConnected, Converter={StaticResource BoolToVisibility}}" Margin="0,8,0,0">
                                 <Button Content="В тренде" Style="{StaticResource GoldButton}" Command="{Binding LoadTrendingModsCommand}" />
                                 <Button Content="Новые" Style="{StaticResource GoldButton}" Margin="10,0,0,0" Command="{Binding LoadLatestAddedModsCommand}" />
                                 <Button Content="Обновлённые" Style="{StaticResource GoldButton}" Margin="10,0,0,0" Command="{Binding LoadLatestUpdatedModsCommand}" />
@@ -336,21 +372,25 @@
                             </Grid.ColumnDefinitions>
 
                             <Border Grid.Column="0" Style="{StaticResource Panel}" Padding="0">
-                                <ListBox ItemsSource="{Binding Mods}" SelectedItem="{Binding SelectedMod, Mode=TwoWay}"
-                                         Background="Transparent" BorderThickness="0">
-                                    <ListBox.ItemTemplate>
-                                        <DataTemplate>
-                                            <StackPanel Margin="10,8">
-                                                <TextBlock Text="{Binding Name}" Style="{StaticResource BodyText}" FontWeight="Bold" TextWrapping="Wrap" />
-                                                <TextBlock Style="{StaticResource MutedText}">
-                                                    <Run Text="{Binding Author, Mode=OneWay}" />
-                                                    <Run Text=" · одобрений: " />
-                                                    <Run Text="{Binding EndorsementCount, Mode=OneWay}" />
-                                                </TextBlock>
-                                            </StackPanel>
-                                        </DataTemplate>
-                                    </ListBox.ItemTemplate>
-                                </ListBox>
+                                <Grid>
+                                    <ListBox ItemsSource="{Binding Mods}" SelectedItem="{Binding SelectedMod, Mode=TwoWay}"
+                                             Background="Transparent" BorderThickness="0" ItemContainerStyle="{StaticResource ModListItem}">
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding Name}" Style="{StaticResource BodyText}" FontWeight="Bold" TextWrapping="Wrap" />
+                                                    <TextBlock Style="{StaticResource MutedText}">
+                                                        <Run Text="{Binding Author, Mode=OneWay}" />
+                                                        <Run Text=" · одобрений: " />
+                                                        <Run Text="{Binding EndorsementCount, Mode=OneWay}" />
+                                                    </TextBlock>
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+                                    <TextBlock Text="Загрузка..." Style="{StaticResource MutedText}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                               Visibility="{Binding IsLoadingMods, Converter={StaticResource BoolToVisibility}}" />
+                                </Grid>
                             </Border>
 
                             <Border Grid.Column="2" Style="{StaticResource Panel}">

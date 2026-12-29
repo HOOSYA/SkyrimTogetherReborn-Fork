@@ -73,15 +73,19 @@ public sealed class DependencyInstaller
 
             foreach (var entry in archive.Entries)
             {
-                if (entry.FullName.EndsWith('/'))
+                // Zip entries are supposed to use '/', but archives built on Windows (e.g. via
+                // PowerShell's Compress-Archive) can store '\' instead - normalize both so
+                // directory-entry detection and path splitting don't silently break on either.
+                var normalized = entry.FullName.Replace('\\', '/');
+                if (normalized.Length == 0 || normalized.EndsWith('/'))
                     continue; // directory marker, created implicitly below
 
-                var topLevel = entry.FullName.Split('/', 2)[0];
+                var topLevel = normalized.Split('/', 2)[0];
                 var destinationRoot = s_gameRootEntries.Contains(topLevel, StringComparer.OrdinalIgnoreCase)
                     ? gameRoot
                     : dataDir;
 
-                var destinationPath = Path.Combine(destinationRoot, entry.FullName.Replace('/', Path.DirectorySeparatorChar));
+                var destinationPath = Path.Combine(destinationRoot, normalized.Replace('/', Path.DirectorySeparatorChar));
                 Directory.CreateDirectory(Path.GetDirectoryName(destinationPath)!);
                 entry.ExtractToFile(destinationPath, overwrite: true);
             }
