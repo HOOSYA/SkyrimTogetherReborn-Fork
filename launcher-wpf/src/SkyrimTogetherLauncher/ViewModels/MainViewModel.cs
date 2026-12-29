@@ -13,7 +13,7 @@ namespace SkyrimTogetherLauncher.ViewModels;
 
 public partial class MainViewModel : ObservableObject
 {
-    public const string CurrentVersion = "0.2.0";
+    public const string CurrentVersion = "0.2.1";
     private const string RepoOwnerSlashName = "HOOSYA/SkyrimTogetherReborn-Fork";
     private const string LauncherTagPrefix = "launcher-v";
     private const string StrTagPrefix = "str-v";
@@ -222,7 +222,7 @@ public partial class MainViewModel : ObservableObject
             await _dependencyInstaller.InstallStrAsync(GameRoot, asset.DownloadUrl, progress, CancellationToken.None);
             StatusMessage = $"SkyrimX Coop ({release.TagName}) установлен.";
         }
-        catch (Exception ex) when (ex is HttpRequestException or IOException)
+        catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             StatusMessage = $"Не удалось установить: {ex.Message}";
         }

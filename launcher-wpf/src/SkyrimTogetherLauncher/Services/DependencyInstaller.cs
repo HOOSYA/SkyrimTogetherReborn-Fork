@@ -99,28 +99,45 @@ public sealed class DependencyInstaller
 
         await DownloadFileAsync(releaseZipUrl, tempZip, progress, cancellationToken);
 
-        using (var archive = ZipFile.OpenRead(tempZip))
+        bool sawGameRootEntry = false;
+        try
         {
-            var dataDir = Path.Combine(gameRoot, "Data");
-
-            foreach (var entry in archive.Entries)
+            using (var archive = ZipFile.OpenRead(tempZip))
             {
-                // Zip entries are supposed to use '/', but archives built on Windows (e.g. via
-                // PowerShell's Compress-Archive) can store '\' instead - normalize both so
-                // directory-entry detection and path splitting don't silently break on either.
-                var normalized = entry.FullName.Replace('\\', '/');
-                if (normalized.Length == 0 || normalized.EndsWith('/'))
-                    continue; // directory marker, created implicitly below
+                var dataDir = Path.Combine(gameRoot, "Data");
 
-                var topLevel = normalized.Split('/', 2)[0];
-                var destinationRoot = s_gameRootEntries.Contains(topLevel, StringComparer.OrdinalIgnoreCase)
-                    ? gameRoot
-                    : dataDir;
+                foreach (var entry in archive.Entries)
+                {
+                    // Zip entries are supposed to use '/', but archives built on Windows (e.g. via
+                    // PowerShell's Compress-Archive) can store '\' instead - normalize both so
+                    // directory-entry detection and path splitting don't silently break on either.
+                    var normalized = entry.FullName.Replace('\\', '/');
+                    if (normalized.Length == 0 || normalized.EndsWith('/'))
+                        continue; // directory marker, created implicitly below
 
-                var destinationPath = Path.Combine(destinationRoot, normalized.Replace('/', Path.DirectorySeparatorChar));
-                Directory.CreateDirectory(Path.GetDirectoryName(destinationPath)!);
-                entry.ExtractToFile(destinationPath, overwrite: true);
+                    var topLevel = normalized.Split('/', 2)[0];
+                    var isGameRootEntry = s_gameRootEntries.Contains(topLevel, StringComparer.OrdinalIgnoreCase);
+                    sawGameRootEntry |= isGameRootEntry;
+                    var destinationRoot = isGameRootEntry ? gameRoot : dataDir;
+
+                    var destinationPath = Path.Combine(destinationRoot, normalized.Replace('/', Path.DirectorySeparatorChar));
+                    Directory.CreateDirectory(Path.GetDirectoryName(destinationPath)!);
+                    entry.ExtractToFile(destinationPath, overwrite: true);
+                }
             }
+        }
+        catch (InvalidDataException)
+        {
+            // Corrupt/truncated download (e.g. connection dropped mid-transfer). Delete it so a
+            // retry re-downloads fresh instead of reusing the same unusable cached bytes forever.
+            File.Delete(tempZip);
+            throw;
+        }
+
+        if (!sawGameRootEntry)
+        {
+            File.Delete(tempZip);
+            throw new InvalidDataException("Архив не содержит папку SkyrimTogetherReborn — скачан не тот файл или релиз собран неправильно.");
         }
 
         File.Delete(tempZip);
