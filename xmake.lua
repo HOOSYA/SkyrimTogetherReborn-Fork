@@ -83,7 +83,10 @@ before_build(function (target)
     #define IS_BRANCH_BETA %d
     #define IS_BRANCH_PREREL %d
     ]], 
-    bool_to_number[branch == "master"], 
+    -- Our fork's release branch is "fork-main", not upstream's "master" - without this,
+    -- IS_MASTER is always false and debug-only behavior (e.g. the Tilted Reverse console
+    -- window) stays enabled in every build, including official releases.
+    bool_to_number[branch == "master" or branch == "fork-main"],
     bool_to_number[branch == "bluedove"], 
     bool_to_number[branch == "prerel"])
 
