@@ -6,6 +6,7 @@
 #include <World.h>
 #include <Services/PapyrusService.h>
 #include <Events/ActivateEvent.h>
+#include <Games/Misc/MenuTopicManager.h>
 #include <Events/InventoryChangeEvent.h>
 #include <Events/ScriptAnimationEvent.h>
 #include <Events/LockChangeEvent.h>
@@ -1028,6 +1029,18 @@ bool TP_MAKE_THISCALL(HookActivate, TESObjectREFR, TESObjectREFR* apActivator, u
     Actor* pTarget = Cast<Actor>(apThis);
     if (pTarget && pTarget->GetExtension()->IsRemotePlayer())
         return false;
+
+    // An NPC's dialogue/camera focus is a single engine-side slot: if a party member who is
+    // just listening in activates the NPC we're already talking to, the engine happily redirects
+    // that slot to them, which we see locally as the NPC abruptly turning away mid-conversation.
+    // Keep that slot with whoever we're actually talking to and ignore other players' activations
+    // of it until our own dialogue menu closes.
+    if (pTarget && pActivator && pActivator->GetExtension()->IsRemotePlayer())
+    {
+        auto* pMenuTopicManager = MenuTopicManager::Get();
+        if (pMenuTopicManager && pMenuTopicManager->IsCurrentSpeaker(apThis->GetHandle()))
+            return false;
+    }
 
     // Exclude books from activation since only reading them removes them from the cell
     // Note: Books are now unsynced

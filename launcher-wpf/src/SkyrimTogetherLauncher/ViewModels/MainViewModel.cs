@@ -16,7 +16,7 @@ public partial class MainViewModel : ObservableObject
     public const string CurrentVersion = "0.2.2";
     private const string RepoOwnerSlashName = "HOOSYA/SkyrimTogetherReborn-Fork";
     private const string LauncherTagPrefix = "launcher-v";
-    private const string StrTagPrefix = "str-v";
+    private const string StrTagPrefix = "skyrimx-v";
 
     private readonly LauncherSettings _settings;
     private readonly DependencyInstaller _dependencyInstaller = new();
@@ -213,7 +213,7 @@ public partial class MainViewModel : ObservableObject
             var asset = release?.Assets.FirstOrDefault(a => a.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase));
             if (asset is null)
             {
-                StatusMessage = "Не нашёл готовую сборку в релизах форка — собери и опубликуй str-v* релиз.";
+                StatusMessage = "Не нашёл готовую сборку в релизах форка — собери и опубликуй skyrimx-v* релиз.";
                 return;
             }
 
