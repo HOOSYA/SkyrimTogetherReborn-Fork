@@ -295,6 +295,9 @@ void TradeService::OnNotifyTrade(const NotifyTrade& acMessage) noexcept
     case TradeEvent::Closed:
     {
         spdlog::info("[TradeService]: trade with player {} closed, reason {}", acMessage.PartnerId, static_cast<int>(acMessage.Reason));
+        // Another player's invitation that ran out or was withdrawn: the open trade goes on
+        if (m_partnerId && acMessage.PartnerId != m_partnerId)
+            break;
         const bool cCloseOverlay = m_openedOverlay;
         Reset();
         auto pArguments = CefListValue::Create();
@@ -315,11 +318,14 @@ void TradeService::OnDisconnected(const DisconnectedEvent&) noexcept
     if (!m_partnerId)
         return;
 
+    const bool cCloseOverlay = m_openedOverlay;
     Reset();
     auto pArguments = CefListValue::Create();
     pArguments->SetInt(0, static_cast<int>(TradeCloseReason::Disconnected));
     pArguments->SetInt(1, 0);
     Execute("tradeClosed", pArguments);
+    if (cCloseOverlay)
+        SetOverlayVisible(false);
 }
 
 void TradeService::RefreshTradableItems() noexcept
