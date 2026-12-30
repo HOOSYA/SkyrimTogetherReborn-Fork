@@ -9,11 +9,13 @@
 #include <World.h>
 
 #include <Events/ActivateEvent.h>
+#include <Events/CellChangeEvent.h>
 #include <Events/DisconnectedEvent.h>
 #include <Events/LockChangeEvent.h>
 #include <Events/PartyJoinedEvent.h>
 #include <Events/PartyLeftEvent.h>
 #include <Events/UpdateEvent.h>
+#include <Messages/NotifyLockChange.h>
 #include <Messages/NotifySharedProgress.h>
 #include <Messages/SharedProgressRequest.h>
 
@@ -40,6 +42,10 @@ constexpr auto kCatchUpTail = 5s;
 // The leader may be on a loading screen, so ask again.
 constexpr auto kAskInterval = 10s;
 constexpr uint32_t kAskCount = 6;
+// Past this, a lock opening isn't the player's doing any more (NPCs open their shops).
+constexpr auto kLockAttemptTime = 5min;
+// Walking in and out of a dungeon is told once in a while.
+constexpr auto kEnteredInterval = 5min;
 
 // Map marker references all use this base form (a TESObjectSTAT).
 constexpr uint32_t kMapMarkerBase = 0x10;
@@ -125,6 +131,8 @@ SharedProgressService::SharedProgressService(World& aWorld, entt::dispatcher& aD
     m_partyLeftConnection = aDispatcher.sink<PartyLeftEvent>().connect<&SharedProgressService::OnPartyLeft>(this);
     m_activateConnection = aDispatcher.sink<ActivateEvent>().connect<&SharedProgressService::OnActivate>(this);
     m_lockChangeConnection = aDispatcher.sink<LockChangeEvent>().connect<&SharedProgressService::OnLockChange>(this);
+    m_notifyLockChangeConnection = aDispatcher.sink<NotifyLockChange>().connect<&SharedProgressService::OnNotifyLockChange>(this);
+    m_cellChangeConnection = aDispatcher.sink<CellChangeEvent>().connect<&SharedProgressService::OnCellChange>(this);
     m_notifyConnection = aDispatcher.sink<NotifySharedProgress>().connect<&SharedProgressService::OnNotify>(this);
 
     auto* pEventList = EventDispatcherManager::Get();
@@ -139,35 +147,52 @@ SharedProgressService::~SharedProgressService() noexcept
     pEventList->loadGameEvent.UnRegisterSink(this);
 }
 
-bool SharedProgressService::IsCatchingUp() const noexcept
+bool SharedProgressService::IsBehindParty(uint32_t aQuestFormId, uint16_t aStage) const noexcept
 {
-    return !m_finishedQuests.empty() || !m_runningQuests.empty() || std::chrono::steady_clock::now() < m_catchUpEnd;
+    if (!m_isCatchingUp)
+        return false;
+
+    std::scoped_lock _(m_questLock);
+    const auto cIt = m_partyQuests.find(aQuestFormId);
+    // The player can get further in one of the party's quests while the others are still being brought up to date
+    const bool cIsAhead = cIt != m_partyQuests.end() && !(cIt->second & SharedProgressPayload::kQuestCompleted) && aStage > (cIt->second & 0xFFFF);
+    return !cIsAhead;
 }
 
-bool SharedProgressService::IsBlocklisted(TESQuest* apQuest) noexcept
+void SharedProgressService::UpdateCatchingUp() noexcept
+{
+    m_isCatchingUp = !m_finishedQuests.empty() || !m_runningQuests.empty() || std::chrono::steady_clock::now() < m_catchUpEnd;
+}
+
+void SharedProgressService::UpdateBlocklist() noexcept
 {
     const String& cText = m_world.GetServerSettings().QuestBlocklist;
-    if (m_blocklistText != cText)
-    {
-        m_blocklistText = cText;
-        m_blocklist.clear();
-        std::string entry;
-        for (const char c : LowerCase(cText.c_str()) + ",")
-        {
-            if (c == ',')
-            {
-                if (entry.starts_with("0x"))
-                    entry.erase(0, 2);
-                entry.erase(0, std::min(entry.find_first_not_of('0'), entry.size()));
-                if (!entry.empty())
-                    m_blocklist.insert(String(entry.c_str()));
-                entry.clear();
-            }
-            else if (c != ' ' && c != '\t' && c != '"')
-                entry += c;
-        }
-    }
+    if (m_blocklistText == cText)
+        return;
 
+    std::scoped_lock _(m_questLock);
+    m_blocklistText = cText;
+    m_blocklist.clear();
+    std::string entry;
+    for (const char c : LowerCase(cText.c_str()) + ",")
+    {
+        if (c == ',')
+        {
+            if (entry.starts_with("0x"))
+                entry.erase(0, 2);
+            entry.erase(0, std::min(entry.find_first_not_of('0'), entry.size()));
+            if (!entry.empty())
+                m_blocklist.insert(String(entry.c_str()));
+            entry.clear();
+        }
+        else if (c != ' ' && c != '\t' && c != '"')
+            entry += c;
+    }
+}
+
+bool SharedProgressService::IsBlocklisted(TESQuest* apQuest) const noexcept
+{
+    std::scoped_lock _(m_questLock);
     if (m_blocklist.empty())
         return false;
 
@@ -197,6 +222,9 @@ void SharedProgressService::Reset() noexcept
     m_asksLeft = 0;
     m_receivesAll = false;
     m_catchUpEnd = {};
+    UpdateCatchingUp();
+    std::scoped_lock _(m_questLock);
+    m_partyQuests.clear();
 }
 
 void SharedProgressService::OnDisconnected(const DisconnectedEvent&) noexcept
@@ -224,7 +252,10 @@ BSTEventResult SharedProgressService::OnEvent(const TESLoadGameEvent*, const Eve
             // The loaded save may lack what the previous one had: locks the party opened are opened again, and the rest is
             // asked for.
             const auto cUnlocks = m_unlocks;
+            // Still to be applied or answered, the save doesn't change that
+            auto incoming = std::move(m_incoming);
             Reset();
+            m_incoming = std::move(incoming);
             m_unlocks = cUnlocks;
             m_pendingUnlocks = cUnlocks;
             m_marksDirty = true;
@@ -243,7 +274,8 @@ BSTEventResult SharedProgressService::OnEvent(const TESContainerChangedEvent* ap
     m_world.GetRunner().Queue(
         [this, formId = apEvent->baseFormID]()
         {
-            if (!IsSharing(kShareKeys) || !m_sharedKeys.insert(formId).second)
+            // What a quest hands out while catching up, the party had long ago
+            if (!IsSharing(kShareKeys) || m_isCatchingUp || !m_sharedKeys.insert(formId).second)
                 return;
             spdlog::info("[SharedProgressService]: sharing key {:X}", formId);
             Send(SharedProgressKind::Keys, {{formId, 0}});
@@ -255,23 +287,48 @@ void SharedProgressService::OnActivate(const ActivateEvent& acEvent) noexcept
 {
     // Both picking a lock and opening it with a key start with this
     if (acEvent.pObject && acEvent.pActivator == PlayerCharacter::Get())
+    {
         m_lastActivated = acEvent.pObject->formID;
+        m_lastActivatedTime = std::chrono::steady_clock::now();
+    }
 }
 
 void SharedProgressService::OnLockChange(const LockChangeEvent& acEvent) noexcept
 {
     if (acEvent.IsLocked)
     {
-        // Locked again, so opening it is news again
-        m_unlocks.erase(acEvent.FormId);
+        ForgetUnlock(acEvent.FormId);
         return;
     }
 
-    if (acEvent.FormId != m_lastActivated || !IsSharing(kShareUnlocks) || !m_unlocks.insert(acEvent.FormId).second)
+    if (acEvent.FormId != m_lastActivated || std::chrono::steady_clock::now() - m_lastActivatedTime > kLockAttemptTime)
         return;
+
+    // Shared each time the player opens it, not only the first: places reset and lock again without an event
+    m_lastActivated = 0;
+    if (!IsSharing(kShareUnlocks))
+        return;
+    m_unlocks.insert(acEvent.FormId);
 
     spdlog::info("[SharedProgressService]: sharing unlocked {:X}", acEvent.FormId);
     Send(SharedProgressKind::Unlocks, {{acEvent.FormId, 0}});
+}
+
+void SharedProgressService::OnNotifyLockChange(const NotifyLockChange& acMessage) noexcept
+{
+    if (acMessage.IsLocked)
+        ForgetUnlock(m_world.GetModSystem().GetGameId(acMessage.Id));
+}
+
+void SharedProgressService::ForgetUnlock(uint32_t aFormId) noexcept
+{
+    m_unlocks.erase(aFormId);
+    m_pendingUnlocks.erase(aFormId);
+}
+
+void SharedProgressService::OnCellChange(const CellChangeEvent&) noexcept
+{
+    m_cellsDirty = true;
 }
 
 void SharedProgressService::Send(SharedProgressKind aKind, const Map<uint32_t, uint32_t>& acForms, uint32_t aTargetId) const noexcept
@@ -302,7 +359,7 @@ void SharedProgressService::Send(SharedProgressKind aKind, const Map<uint32_t, u
 
 void SharedProgressService::SendNews(SharedProgressKind aKind, const char* acpText, uint32_t aFormId, uint32_t aValue) const noexcept
 {
-    if (!IsSharing(kShareNews))
+    if (!IsSharing(kShareNews) || m_isCatchingUp)
         return;
 
     SharedProgressRequest request;
@@ -325,7 +382,8 @@ void SharedProgressService::AskForProgress() noexcept
 
 void SharedProgressService::Answer(uint32_t aPlayerId) noexcept
 {
-    if (!IsSharing(kShareCatchUp))
+    // Still catching up ourselves: they ask again until they get everything
+    if (!IsSharing(kShareCatchUp) || m_isCatchingUp)
         return;
 
     // Bring what we know up to date first, a discovery from the last second counts too
@@ -371,8 +429,7 @@ void SharedProgressService::Answer(uint32_t aPlayerId) noexcept
     }
 
     size_t questCount = 0;
-    // Not while our own quests are still catching up
-    if (IsShared(kShareQuests) && !IsCatchingUp())
+    if (IsShared(kShareQuests))
     {
         Map<uint32_t, uint32_t> quests;
         for (TESQuest* pQuest : ModManager::Get()->quests)
@@ -409,6 +466,9 @@ void SharedProgressService::OnNotify(const NotifySharedProgress& acMessage) noex
 
 void SharedProgressService::OnUpdate(const UpdateEvent&) noexcept
 {
+    UpdateBlocklist();
+    UpdateCatchingUp();
+
     if (!m_transport.IsOnline() || !m_world.GetPartyService().IsInParty() || !IsPlayerInWorld())
         return;
 
@@ -454,6 +514,7 @@ void SharedProgressService::OnUpdate(const UpdateEvent&) noexcept
     {
         m_nextQuest = cNow + kQuestInterval;
         ApplyNextQuest();
+        UpdateCatchingUp();
     }
 }
 
@@ -463,6 +524,7 @@ void SharedProgressService::FindMarkers() noexcept
     {
         if (!apCell)
             return;
+        BSSpinLockGuard _(apCell->lock);
         for (TESObjectREFR* pRef : apCell->GetRefsByFormTypes({FormType::Static}))
         {
             if (pRef->baseForm->formID == kMapMarkerBase && !pRef->IsTemporary())
@@ -481,12 +543,21 @@ void SharedProgressService::FindMarkers() noexcept
         spdlog::info("[SharedProgressService]: found {} map markers", m_markerRefs.size());
     }
 
-    // Persistent references move to the cell they stand in while it's loaded
+    // Persistent references move to the cell they stand in while it's loaded. Only attached cells: the others may still
+    // be filled by a loading thread.
+    if (!m_cellsDirty)
+        return;
+    m_cellsDirty = false;
     const GridCellArray* pCells = TES::Get()->cells;
     if (!pCells || !pCells->arr || !PlayerCharacter::Get()->GetWorldSpace())
         return;
     for (uint32_t i = 0; i < pCells->dimension * pCells->dimension; ++i)
-        cAdd(pCells->arr[i]);
+    {
+        if (pCells->arr[i] && pCells->arr[i]->IsAttached())
+            cAdd(pCells->arr[i]);
+        else
+            m_cellsDirty = true; // look again once it's there
+    }
 }
 
 void SharedProgressService::PollMarkers(bool aBaseline) noexcept
@@ -590,7 +661,13 @@ void SharedProgressService::PollNews(PlayerCharacter* apPlayer, bool aBaseline) 
     if (cLocationId != m_locationId)
     {
         if (!aBaseline && pLocation && IsDungeon(pLocation) && *NameOf(pLocation))
-            SendNews(SharedProgressKind::NewsEntered, NameOf(pLocation), cLocationId);
+        {
+            const auto cNow = std::chrono::steady_clock::now();
+            const auto cLast = m_enteredTimes.find(cLocationId);
+            if (cLast == m_enteredTimes.end() || cNow - cLast->second > kEnteredInterval)
+                SendNews(SharedProgressKind::NewsEntered, NameOf(pLocation), cLocationId);
+            m_enteredTimes[cLocationId] = cNow;
+        }
     }
     else if (!aBaseline && cCleared && !m_locationCleared && *NameOf(pLocation))
         SendNews(SharedProgressKind::NewsCleared, NameOf(pLocation), cLocationId);
@@ -629,13 +706,18 @@ void SharedProgressService::Apply(const Incoming& acIncoming) noexcept
         switch (cPayload.Kind)
         {
         case SharedProgressKind::Quests:
+        {
             (cEntry.Value & SharedProgressPayload::kQuestCompleted ? m_finishedQuests : m_runningQuests).push_back({cFormId, static_cast<uint16_t>(cEntry.Value)});
+            std::scoped_lock _(m_questLock);
+            m_partyQuests[cFormId] = cEntry.Value;
+            m_isCatchingUp = true;
             break;
+        }
         case SharedProgressKind::Keys: ApplyKey(cFormId, acIncoming); break;
         case SharedProgressKind::Markers: ApplyMarker(cFormId, cEntry.Value); break;
         case SharedProgressKind::Unlocks:
-            if (m_unlocks.insert(cFormId).second)
-                m_pendingUnlocks.insert(cFormId);
+            m_unlocks.insert(cFormId);
+            m_pendingUnlocks.insert(cFormId);
             break;
         case SharedProgressKind::Effects: ApplyEffects(cFormId, cEntry.Value); break;
         case SharedProgressKind::Words: ApplyWord(cFormId, acIncoming); break;
@@ -758,6 +840,9 @@ void SharedProgressService::ApplyPendingUnlocks() noexcept
         if (!pLock || !pLock->IsLocked())
             continue;
 
+        // The player may have tried this lock, but it's not them who opened it
+        if (m_lastActivated == cFormId)
+            m_lastActivated = 0;
         pLock->SetLock(false);
         pObject->LockChange();
         spdlog::info("[SharedProgressService]: unlocked {:X}", cFormId);

@@ -4,13 +4,17 @@
 #include <Games/Events.h>
 #include <Structs/SharedProgressTypes.h>
 
+#include <atomic>
 #include <deque>
+#include <mutex>
 
 struct World;
 struct TransportService;
 struct UpdateEvent;
 struct ActivateEvent;
+struct CellChangeEvent;
 struct LockChangeEvent;
+struct NotifyLockChange;
 struct DisconnectedEvent;
 struct PartyJoinedEvent;
 struct PartyLeftEvent;
@@ -33,7 +37,7 @@ struct PlayerCharacter;
  *
  * Catching up: a player who joins the party or loads a save asks for what the party has, and gets it from the leader's
  * game. For quests that's the furthest stage of each. Its fragment runs like any other, and what it starts in turn is
- * kept to ourselves (IsCatchingUp), since the party is past it. Quests only move forward, finished ones are left alone.
+ * kept to ourselves (IsBehindParty), since the party is past it. Quests only move forward, finished ones are left alone.
  */
 struct SharedProgressService final : BSTEventSink<TESContainerChangedEvent>, BSTEventSink<TESLoadGameEvent>
 {
@@ -42,10 +46,11 @@ struct SharedProgressService final : BSTEventSink<TESContainerChangedEvent>, BST
 
     TP_NOCOPYMOVE(SharedProgressService);
 
-    // Whether quests are being brought up to the party's, so changes here aren't progress to share.
-    [[nodiscard]] bool IsCatchingUp() const noexcept;
+    // Quest events can come from script threads, so these two can be called from any.
+    // Whether quests are being brought up to the party's and this stage isn't further than theirs, so not worth sharing.
+    [[nodiscard]] bool IsBehindParty(uint32_t aQuestFormId, uint16_t aStage) const noexcept;
     // Whether the server's settings keep this quest from being shared.
-    [[nodiscard]] bool IsBlocklisted(TESQuest* apQuest) noexcept;
+    [[nodiscard]] bool IsBlocklisted(TESQuest* apQuest) const noexcept;
 
     BSTEventResult OnEvent(const TESContainerChangedEvent*, const EventDispatcher<TESContainerChangedEvent>*) override;
     BSTEventResult OnEvent(const TESLoadGameEvent*, const EventDispatcher<TESLoadGameEvent>*) override;
@@ -64,9 +69,14 @@ private:
     void OnPartyLeft(const PartyLeftEvent&) noexcept;
     void OnActivate(const ActivateEvent& acEvent) noexcept;
     void OnLockChange(const LockChangeEvent& acEvent) noexcept;
+    void OnNotifyLockChange(const NotifyLockChange& acMessage) noexcept;
+    void OnCellChange(const CellChangeEvent&) noexcept;
     void OnNotify(const NotifySharedProgress& acMessage) noexcept;
 
     void Reset() noexcept;
+    void UpdateBlocklist() noexcept;
+    void UpdateCatchingUp() noexcept;
+    void ForgetUnlock(uint32_t aFormId) noexcept;
     [[nodiscard]] bool IsShared(uint32_t aFeature) const noexcept;
     [[nodiscard]] bool IsSharing(uint32_t aFeature) const noexcept;
 
@@ -109,9 +119,12 @@ private:
     uint32_t m_locationId{};
     bool m_locationCleared{};
     uint32_t m_lastActivated{};
+    std::chrono::steady_clock::time_point m_lastActivatedTime{};
+    Map<uint32_t, std::chrono::steady_clock::time_point> m_enteredTimes{}; // dungeon -> last time we were seen entering
 
     bool m_hasBaseline{};
     bool m_marksDirty{true};
+    bool m_cellsDirty{true};
     std::chrono::steady_clock::time_point m_nextPoll{};
 
     // Catching up
@@ -128,6 +141,10 @@ private:
     std::chrono::steady_clock::time_point m_nextQuest{};
     std::chrono::steady_clock::time_point m_catchUpEnd{};
 
+    std::atomic<bool> m_isCatchingUp{};
+    mutable std::mutex m_questLock; // guards the party's quests and the blocklist
+    Map<uint32_t, uint32_t> m_partyQuests{}; // as received: furthest stage | kQuestCompleted
+
     String m_blocklistText{};
     TiltedPhoques::Set<String> m_blocklist{};
 
@@ -137,5 +154,7 @@ private:
     entt::scoped_connection m_partyLeftConnection;
     entt::scoped_connection m_activateConnection;
     entt::scoped_connection m_lockChangeConnection;
+    entt::scoped_connection m_notifyLockChangeConnection;
+    entt::scoped_connection m_cellChangeConnection;
     entt::scoped_connection m_notifyConnection;
 };
