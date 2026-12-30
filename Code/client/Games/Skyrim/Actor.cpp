@@ -855,6 +855,15 @@ void Actor::Respawn() noexcept
 {
     Resurrect(false);
     Reset();
+
+    // Resurrecting alone leaves an actor that died/bled out while ragdolled stuck lying on the
+    // ground forever on remote clients: they never get a native engine tick that would otherwise
+    // transition it back to a keyframed, standing pose (that tick only runs for actors this client
+    // actually simulates, see HookActorProcess). Mirrors the identical fix already shipped for the
+    // player in PlayerService.cpp's RunPostDeathUpdates - KnockExplosion with zero magnitude forces
+    // that same ragdoll->stand transition without actually knocking the actor anywhere.
+    if (currentProcess)
+        currentProcess->KnockExplosion(this, &position, 0.f);
 }
 
 bool Actor::IsVampireLord() const noexcept
