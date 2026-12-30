@@ -116,6 +116,11 @@ void CombatService::OnNotifyProjectileLaunch(const NotifyProjectileLaunch& acMes
     }
 
     launchData.pShooter = Cast<TESObjectREFR>(TESForm::GetById(formIdComponent.Id));
+    if (!launchData.pShooter)
+    {
+        spdlog::warn("Cannot launch projectile, shooter {:X} is not loaded", formIdComponent.Id);
+        return;
+    }
 
     launchData.Origin.x = acMessage.OriginX;
     launchData.Origin.y = acMessage.OriginY;

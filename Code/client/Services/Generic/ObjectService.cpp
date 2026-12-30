@@ -353,6 +353,11 @@ void ObjectService::OnLockChange(const LockChangeEvent& acEvent) noexcept
     }
 
     const auto* const pObject = Cast<TESObjectREFR>(TESForm::GetById(acEvent.FormId));
+    if (!pObject)
+    {
+        spdlog::warn("Lock object {:X} no longer exists", acEvent.FormId);
+        return;
+    }
 
     TESObjectCELL* pCell = pObject->GetParentCellEx();
     if (!pCell)
