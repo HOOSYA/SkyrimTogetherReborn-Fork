@@ -26,7 +26,7 @@ static void Hook_Construct_TaskletManager(BSTaskletManager* apSelf)
 }
 } // namespace
 
-static TiltedPhoques::Initializer s_BSThreadInit(
+static TiltedPhoques::Initializer s_BSTaskletManagerInit(
     []()
     {
         const VersionDbPtr<uint8_t> getTaskletManagerInstance(69554);

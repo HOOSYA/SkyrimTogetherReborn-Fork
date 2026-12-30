@@ -19,7 +19,7 @@ void HookSimulateTime(TimeData* apData, float aMultiplier)
     }
 }
 
-static TiltedPhoques::Initializer s_loadingScreenHooks(
+static TiltedPhoques::Initializer s_timeManagerHooks(
     []()
     {
         POINTER_SKYRIMSE(TSimulateTime, s_SimulateTime, 36291);
