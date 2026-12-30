@@ -391,11 +391,11 @@ void ObjectService::OnLockChangeNotify(const NotifyLockChange& acMessage) noexce
 
     auto* pLock = pObject->GetLock();
 
-    if(!acMessage.IsLocked)
-    {
-        if (!pLock || !pLock->IsLocked())
-            return;
-    }
+    // Nothing to change. Our own LockChange below is sent out as well, so without this two players in the same cell would
+    // send the same lock back and forth forever.
+    const bool cIsLocked = pLock && pLock->IsLocked();
+    if (cIsLocked == acMessage.IsLocked && (!cIsLocked || pLock->lockLevel == acMessage.LockLevel))
+        return;
 
     if (!pLock && acMessage.IsLocked)
     {
