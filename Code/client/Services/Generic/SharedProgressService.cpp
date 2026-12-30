@@ -289,10 +289,10 @@ BSTEventResult SharedProgressService::OnEvent(const TESContainerChangedEvent* ap
 
 void SharedProgressService::OnActivate(const ActivateEvent& acEvent) noexcept
 {
-    // Both picking a lock and opening it with a key start with this
-    if (acEvent.pObject && acEvent.pActivator == PlayerCharacter::Get())
+    // Both picking a lock and opening it with a key start with this. The object may be gone by now, so only its id is used.
+    if (acEvent.ObjectId && acEvent.pActivator == PlayerCharacter::Get())
     {
-        m_lastActivated = acEvent.pObject->formID;
+        m_lastActivated = acEvent.ObjectId;
         m_lastActivatedTime = std::chrono::steady_clock::now();
     }
 }
