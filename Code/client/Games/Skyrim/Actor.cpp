@@ -920,6 +920,23 @@ char TP_MAKE_THISCALL(HookSetPosition, Actor, NiPoint3& aPosition)
     return 1;
 }
 
+TP_THIS_FUNCTION(TMoveToEditorLocation, bool, TESObjectREFR, const TESObjectCELL* apUnloadingCell, bool);
+static TMoveToEditorLocation* RealMoveToEditorLocation = nullptr;
+
+bool TP_MAKE_THISCALL(HookMoveToEditorLocation, TESObjectREFR, const TESObjectCELL* apUnloadingCell, bool aUnk)
+{
+    // Before the game frees a cell, it sends the actors that walked into it back to where they belong. HookSetPosition would keep
+    // remote ones in place: the game then frees the cell with them still in it, and crashes when it removes them from it.
+    auto* pActor = Cast<Actor>(apThis);
+    if (apUnloadingCell && pActor && pActor->GetExtension()->IsRemote())
+    {
+        ScopedReferencesOverride recursionGuard;
+        return TiltedPhoques::ThisCall(RealMoveToEditorLocation, apThis, apUnloadingCell, aUnk);
+    }
+
+    return TiltedPhoques::ThisCall(RealMoveToEditorLocation, apThis, apUnloadingCell, aUnk);
+}
+
 TP_THIS_FUNCTION(TForceState, void, Actor, const NiPoint3&, float, float, TESObjectCELL*, TESWorldSpace*, bool);
 static TForceState* RealForceState = nullptr;
 
@@ -1305,6 +1322,7 @@ static TiltedPhoques::Initializer s_actorHooks(
     {
         POINTER_SKYRIMSE(TActorProcess, s_actorProcess, 37356);
         POINTER_SKYRIMSE(TSetPosition, s_setPosition, 19790);
+        POINTER_SKYRIMSE(TMoveToEditorLocation, s_moveToEditorLocation, 19516);
         POINTER_SKYRIMSE(TRemoveSpell, s_removeSpell, 38717);
         POINTER_SKYRIMSE(TCharacterConstructor, s_characterCtor, 40245);
         POINTER_SKYRIMSE(TCharacterConstructor2, s_characterCtor2, 40246);
@@ -1329,6 +1347,7 @@ static TiltedPhoques::Initializer s_actorHooks(
 
         RealActorProcess = s_actorProcess.Get();
         RealSetPosition = s_setPosition.Get();
+        RealMoveToEditorLocation = s_moveToEditorLocation.Get();
         RealRemoveSpell = s_removeSpell.Get();
         FUNC_GetActorLocation = s_GetActorLocation.Get();
         RealCharacterConstructor = s_characterCtor.Get();
@@ -1353,6 +1372,7 @@ static TiltedPhoques::Initializer s_actorHooks(
         TP_HOOK(&RealActorProcess, HookActorProcess);
         TP_HOOK(&RealProcessTracking, HookProcessTracking);
         TP_HOOK(&RealSetPosition, HookSetPosition);
+        TP_HOOK(&RealMoveToEditorLocation, HookMoveToEditorLocation);
         TP_HOOK(&RealRemoveSpell, HookRemoveSpell);
         TP_HOOK(&RealCharacterConstructor, HookCharacterConstructor);
         TP_HOOK(&RealCharacterConstructor2, HookCharacterConstructor2);
