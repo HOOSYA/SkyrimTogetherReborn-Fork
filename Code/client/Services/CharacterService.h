@@ -135,6 +135,8 @@ private:
     // Actor form ID -> pick form ID. The active stage lives in ActorExtension.
     // Written from const message handlers, drained by ProcessLeveledConforms.
     mutable Map<uint32_t, uint32_t> m_pendingLeveledConforms{};
+    // When each actor (form id) was last moved to its owner's interior while the player was somewhere else
+    Map<uint32_t, std::chrono::steady_clock::time_point> m_interiorMoves{};
 
     entt::scoped_connection m_referenceAddedConnection;
     entt::scoped_connection m_referenceRemovedConnection;

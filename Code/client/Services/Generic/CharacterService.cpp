@@ -512,7 +512,26 @@ void CharacterService::OnAssignCharacter(const AssignCharacterResponse& acMessag
 
         ReconcileActorData(cEntity, pActor, acMessage.OwnershipEpoch, actorData, true, false);
 
-        MoveActor(pActor, acMessage.WorldSpaceId, acMessage.CellId, acMessage.Position);
+        // An actor that follows this player (a follower) can belong to an owner who has it in another interior. Moving it
+        // there unloads it here, the game adds it back beside the player, and ownership sends it away again, several times a
+        // second, until a 3D load still running on a worker finds it without a cell and crashes. Move it once, and when it
+        // comes straight back leave it here; the owner's movement updates take over.
+        const TESObjectCELL* pPlayerCell = PlayerCharacter::Get()->parentCell;
+        const bool cToOtherInterior = !acMessage.WorldSpaceId && pPlayerCell && m_world.GetModSystem().GetGameId(acMessage.CellId) != pPlayerCell->formID;
+        bool cCameBack = false;
+        if (cToOtherInterior)
+        {
+            constexpr auto cReturnWindow = std::chrono::seconds(30);
+            const auto cNow = std::chrono::steady_clock::now();
+            const auto cMovedIt = m_interiorMoves.find(pActor->formID);
+            cCameBack = cMovedIt != m_interiorMoves.end() && cNow - cMovedIt->second < cReturnWindow;
+            m_interiorMoves[pActor->formID] = cNow;
+        }
+
+        if (cCameBack)
+            spdlog::info("Not moving remote actor {:X} to its owner's interior {:X} again, it came straight back", pActor->formID, acMessage.CellId.BaseId);
+        else
+            MoveActor(pActor, acMessage.WorldSpaceId, acMessage.CellId, acMessage.Position);
 
         // The owner's leveled pick rides the assignment response for actors we discovered ourselves
         ApplyLeveledNpcPick(pActor, acMessage.LeveledNpcPickId);
