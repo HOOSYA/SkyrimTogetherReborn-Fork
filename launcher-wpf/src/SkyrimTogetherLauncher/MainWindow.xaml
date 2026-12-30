@@ -231,6 +231,8 @@
                                 <TextBlock Text="SkyrimX Coop" Style="{StaticResource BodyText}" />
                                 <Ellipse Width="9" Height="9" Fill="{Binding IsSkseInstalled, Converter={StaticResource BoolToStatusBrush}}" Margin="24,0,8,0" />
                                 <TextBlock Text="SKSE64" Style="{StaticResource BodyText}" />
+                                <Ellipse Width="9" Height="9" Fill="{Binding IsAddressLibraryInstalled, Converter={StaticResource BoolToStatusBrush}}" Margin="24,0,8,0" />
+                                <TextBlock Text="Address Library" Style="{StaticResource BodyText}" />
                             </StackPanel>
                         </StackPanel>
                     </Grid>
@@ -239,54 +241,90 @@
                     <Grid Margin="36,28,36,32" Visibility="{Binding SelectedTab, Converter={StaticResource IntEqualsToVisibility}, ConverterParameter=1}">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
 
                         <TextBlock Grid.Row="0" Text="ДЕДИК-СЕРВЕР" Style="{StaticResource SectionHeaderText}" FontSize="22" />
 
-                        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,12">
-                            <TextBlock Text="Статус: " Style="{StaticResource BodyText}" />
-                            <TextBlock Text="{Binding IsServerRunning, Converter={StaticResource RunningText}}" Style="{StaticResource BodyText}"
-                                       Foreground="{Binding IsServerRunning, Converter={StaticResource BoolToStatusBrush}}" FontWeight="Bold" Margin="4,0,0,0" />
-                        </StackPanel>
-
-                        <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,0,0,16">
-                            <Button Content="Запустить" Style="{StaticResource GoldButton}" Command="{Binding StartServerCommand}" />
-                            <Button Content="Остановить" Style="{StaticResource GoldButton}" Margin="12,0,0,0" Command="{Binding StopServerCommand}" />
-                        </StackPanel>
-
-                        <Border Grid.Row="3" Background="#0A0908" BorderBrush="{StaticResource PanelBorderBrush}" BorderThickness="1" CornerRadius="8" MinHeight="120">
-                            <ScrollViewer VerticalScrollBarVisibility="Auto">
-                                <TextBlock Text="{Binding LogText}" FontFamily="Consolas" FontSize="11"
-                                           Foreground="{StaticResource MutedTextBrush}" Padding="8" TextWrapping="NoWrap" />
-                            </ScrollViewer>
-                        </Border>
-
-                        <TextBlock Grid.Row="4" Text="VPS-ПРОКСИ" Style="{StaticResource SectionHeaderText}" FontSize="18" Margin="0,24,0,12" />
-                        <Border Grid.Row="5" Style="{StaticResource Panel}" MaxWidth="560" HorizontalAlignment="Left">
-                            <StackPanel>
-                                <Grid Margin="0,0,0,10">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="2*" />
-                                        <ColumnDefinition Width="12" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBox Grid.Column="0" Text="{Binding VpsHost, UpdateSourceTrigger=PropertyChanged}" />
-                                    <TextBox Grid.Column="2" Text="{Binding VpsPort, UpdateSourceTrigger=PropertyChanged}" />
-                                </Grid>
-                                <TextBox Text="{Binding VpsPassword, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,10" />
-                                <StackPanel Orientation="Horizontal">
-                                    <Button Content="Проверить" Style="{StaticResource GoldButton}" Command="{Binding CheckVpsCommand}" />
-                                    <Button Content="Инструкция по настройке" Style="{StaticResource GoldButton}" Margin="10,0,0,0"
-                                            Command="{Binding OpenVpsInstructionsCommand}" />
+                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                            <StackPanel Margin="0,0,16,0">
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                                    <TextBlock Text="Статус: " Style="{StaticResource BodyText}" />
+                                    <TextBlock Text="{Binding IsServerRunning, Converter={StaticResource RunningText}}" Style="{StaticResource BodyText}"
+                                               Foreground="{Binding IsServerRunning, Converter={StaticResource BoolToStatusBrush}}" FontWeight="Bold" Margin="4,0,0,0" />
                                 </StackPanel>
-                                <TextBox Text="{Binding VpsStatus, Mode=OneWay}" Style="{StaticResource StatusBarText}" Margin="0,12,0,0" Foreground="{StaticResource MutedTextBrush}" />
+
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
+                                    <Button Content="Запустить" Style="{StaticResource GoldButton}" Command="{Binding StartServerCommand}" />
+                                    <Button Content="Остановить" Style="{StaticResource GoldButton}" Margin="12,0,0,0" Command="{Binding StopServerCommand}" />
+                                </StackPanel>
+
+                                <Border Background="#0A0908" BorderBrush="{StaticResource PanelBorderBrush}" BorderThickness="1" CornerRadius="8" Height="150" Margin="0,0,0,28">
+                                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                        <TextBlock Text="{Binding LogText}" FontFamily="Consolas" FontSize="11"
+                                                   Foreground="{StaticResource MutedTextBrush}" Padding="8" TextWrapping="NoWrap" />
+                                    </ScrollViewer>
+                                </Border>
+
+                                <TextBlock Text="НАСТРОЙКИ СЕРВЕРА" Style="{StaticResource SectionHeaderText}" FontSize="18" Margin="0,0,0,12" />
+                                <Border Style="{StaticResource Panel}" MaxWidth="720" HorizontalAlignment="Left" Margin="0,0,0,28">
+                                    <StackPanel>
+                                        <ItemsControl ItemsSource="{Binding ServerSettingGroups}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <StackPanel Margin="0,0,0,18">
+                                                        <TextBlock Text="{Binding Name}" Style="{StaticResource SectionHeaderText}" FontSize="13" Margin="0,0,0,8" />
+                                                        <ItemsControl ItemsSource="{Binding Items}">
+                                                            <ItemsControl.ItemTemplate>
+                                                                <DataTemplate>
+                                                                    <Grid Margin="0,0,0,8">
+                                                                        <Grid.ColumnDefinitions>
+                                                                            <ColumnDefinition Width="*" />
+                                                                            <ColumnDefinition Width="200" />
+                                                                        </Grid.ColumnDefinitions>
+                                                                        <TextBlock Grid.Column="0" Text="{Binding Label}" Style="{StaticResource BodyText}"
+                                                                                   VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,10,0" />
+                                                                        <CheckBox Grid.Column="1" IsChecked="{Binding BoolValue}" VerticalAlignment="Center"
+                                                                                  HorizontalAlignment="Left"
+                                                                                  Visibility="{Binding IsBool, Converter={StaticResource BoolToVisibility}}" />
+                                                                        <TextBox Grid.Column="1" Text="{Binding StringValue, UpdateSourceTrigger=PropertyChanged}"
+                                                                                 Visibility="{Binding IsBool, Converter={StaticResource InvertBoolToVisibility}}" />
+                                                                    </Grid>
+                                                                </DataTemplate>
+                                                            </ItemsControl.ItemTemplate>
+                                                        </ItemsControl>
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <Button Content="Сохранить настройки" Style="{StaticResource GoldButton}" HorizontalAlignment="Left" Margin="0,4,0,0"
+                                                Command="{Binding SaveServerSettingsCommand}" />
+                                    </StackPanel>
+                                </Border>
+
+                                <TextBlock Text="VPS-ПРОКСИ" Style="{StaticResource SectionHeaderText}" FontSize="18" Margin="0,0,0,12" />
+                                <Border Style="{StaticResource Panel}" MaxWidth="560" HorizontalAlignment="Left">
+                                    <StackPanel>
+                                        <Grid Margin="0,0,0,10">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="2*" />
+                                                <ColumnDefinition Width="12" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBox Grid.Column="0" Text="{Binding VpsHost, UpdateSourceTrigger=PropertyChanged}" />
+                                            <TextBox Grid.Column="2" Text="{Binding VpsPort, UpdateSourceTrigger=PropertyChanged}" />
+                                        </Grid>
+                                        <TextBox Text="{Binding VpsPassword, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,10" />
+                                        <StackPanel Orientation="Horizontal">
+                                            <Button Content="Проверить" Style="{StaticResource GoldButton}" Command="{Binding CheckVpsCommand}" />
+                                            <Button Content="Инструкция по настройке" Style="{StaticResource GoldButton}" Margin="10,0,0,0"
+                                                    Command="{Binding OpenVpsInstructionsCommand}" />
+                                        </StackPanel>
+                                        <TextBox Text="{Binding VpsStatus, Mode=OneWay}" Style="{StaticResource StatusBarText}" Margin="0,12,0,0" Foreground="{StaticResource MutedTextBrush}" />
+                                    </StackPanel>
+                                </Border>
                             </StackPanel>
-                        </Border>
+                        </ScrollViewer>
                     </Grid>
 
                     <!-- Настройки -->
@@ -327,6 +365,17 @@
                                         <Button Content="Установить SKSE из файла" Style="{StaticResource GoldButton}" Margin="10,0,0,0"
                                                 Command="{Binding InstallSkseFromFileCommand}" />
                                     </StackPanel>
+
+                                    <TextBlock Text="ADDRESS LIBRARY" Style="{StaticResource SectionHeaderText}" FontSize="15" Margin="0,28,0,12" />
+                                    <TextBlock Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,0,0,12">
+                                        Обязательная зависимость для SKSE-плагинов (в том числе нашего клиента) — без неё они не загрузятся. Тоже раздаётся только через Nexus.
+                                    </TextBlock>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button Content="Открыть страницу Address Library на Nexus" Style="{StaticResource GoldButton}"
+                                                Command="{Binding OpenAddressLibraryDownloadPageCommand}" />
+                                        <Button Content="Установить из файла" Style="{StaticResource GoldButton}" Margin="10,0,0,0"
+                                                Command="{Binding InstallAddressLibraryFromFileCommand}" />
+                                    </StackPanel>
                                 </StackPanel>
                             </Border>
                         </StackPanel>
@@ -366,6 +415,11 @@
                                 <Button Content="Новые" Style="{StaticResource GoldButton}" Margin="10,0,0,0" Command="{Binding LoadLatestAddedModsCommand}" />
                                 <Button Content="Обновлённые" Style="{StaticResource GoldButton}" Margin="10,0,0,0" Command="{Binding LoadLatestUpdatedModsCommand}" />
                                 <Button Content="Установить из файла" Style="{StaticResource GoldButton}" Margin="10,0,0,0" Command="{Binding InstallModFromFileCommand}" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Visibility="{Binding IsNexusConnected, Converter={StaticResource BoolToVisibility}}" Margin="0,10,0,0">
+                                <TextBox Width="320" Text="{Binding ModLookupInput, UpdateSourceTrigger=PropertyChanged}"
+                                         ToolTip="Ссылка на страницу мода (nexusmods.com/.../mods/1234) или просто ID" />
+                                <Button Content="Найти по ссылке / ID" Style="{StaticResource GoldButton}" Margin="10,0,0,0" Command="{Binding LookupModCommand}" />
                             </StackPanel>
                             <TextBox Text="{Binding ModsStatus, Mode=OneWay}" Style="{StaticResource StatusBarText}" Margin="0,10,0,0" Foreground="{StaticResource MutedTextBrush}" />
                         </StackPanel>

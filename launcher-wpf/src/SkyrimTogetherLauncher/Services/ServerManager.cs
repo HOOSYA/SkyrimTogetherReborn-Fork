@@ -2,8 +2,28 @@ using System.Diagnostics;
 using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
+using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace SkyrimTogetherLauncher.Services;
+
+// One row of the "Сервер" tab's settings editor: Key/Section/Label/IsBool describe a single
+// STServer.ini entry, StringValue/BoolValue hold the live edited value depending on IsBool.
+public partial class ServerSettingItem : ObservableObject
+{
+    public required string Section { get; init; }
+    public required string Key { get; init; }
+    public required string Label { get; init; }
+    public bool IsBool { get; init; }
+
+    [ObservableProperty]
+    private string stringValue = "";
+
+    [ObservableProperty]
+    private bool boolValue;
+}
+
+// Groups ServerSettings by their Section label for the editor's UI.
+public sealed record ServerSettingGroup(string Name, List<ServerSettingItem> Items);
 
 public sealed class ServerManager
 {

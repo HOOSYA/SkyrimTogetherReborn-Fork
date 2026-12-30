@@ -17,7 +17,14 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        DataContext = new MainViewModel();
+        var viewModel = new MainViewModel();
+        DataContext = viewModel;
+
+        App.NxmLinkReceived += viewModel.HandleNxmLink;
+        Closed += (_, _) => App.NxmLinkReceived -= viewModel.HandleNxmLink;
+
+        if (App.PendingNxmLink is { } pendingLink)
+            Loaded += (_, _) => viewModel.HandleNxmLink(pendingLink);
     }
 
     protected override void OnSourceInitialized(EventArgs e)

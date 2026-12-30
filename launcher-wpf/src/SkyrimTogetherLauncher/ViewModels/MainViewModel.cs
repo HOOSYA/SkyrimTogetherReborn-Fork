@@ -13,7 +13,7 @@ namespace SkyrimTogetherLauncher.ViewModels;
 
 public partial class MainViewModel : ObservableObject
 {
-    public const string CurrentVersion = "0.2.2";
+    public const string CurrentVersion = "0.2.3";
     private const string RepoOwnerSlashName = "HOOSYA/SkyrimTogetherReborn-Fork";
     private const string LauncherTagPrefix = "launcher-v";
     private const string StrTagPrefix = "skyrimx-v";
@@ -46,6 +46,9 @@ public partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     private bool isSkseInstalled;
+
+    [ObservableProperty]
+    private bool isAddressLibraryInstalled;
 
     [ObservableProperty]
     private bool isStrInstalled;
@@ -107,11 +110,58 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty]
     private NexusMod? selectedMod;
 
+    [ObservableProperty]
+    private string modLookupInput = "";
+
     public ObservableCollection<NexusMod> Mods { get; } = [];
     public ObservableCollection<NexusFile> SelectedModFiles { get; } = [];
 
+    // Mirrors every setting in STServer.ini so the "Сервер" tab can edit it directly instead of
+    // the user hand-editing the file. Section is a display-only group label; ini lookups only
+    // ever use Key, so the actual [section] headers in the file don't need to match these.
+    public ObservableCollection<ServerSettingItem> ServerSettings { get; } =
+    [
+        new() { Section = "ОБЩЕЕ", Key = "sLogLevel", Label = "Уровень логов (trace/debug/info/warn/error)" },
+        new() { Section = "ОБЩЕЕ", Key = "bConsole", Label = "Консоль сервера", IsBool = true },
+
+        new() { Section = "ПУБЛИЧНЫЙ СПИСОК", Key = "bAnnounceServer", Label = "Показывать в списке публичных серверов", IsBool = true },
+
+        new() { Section = "ГЕЙМПЛЕЙ", Key = "fGoldLossFactor", Label = "Потеря золота при смерти (0 — ничего, 1 — всё)" },
+        new() { Section = "ГЕЙМПЛЕЙ", Key = "uTimeScale", Label = "Скорость игрового времени (0-1000)" },
+        new() { Section = "ГЕЙМПЛЕЙ", Key = "uDifficulty", Label = "Сложность (0 новичок — 5 легендарно)" },
+        new() { Section = "ГЕЙМПЛЕЙ", Key = "bEnableMiscQuestSync", Label = "Синхронизация побочных квестов (экспериментально)", IsBool = true },
+        new() { Section = "ГЕЙМПЛЕЙ", Key = "bEnableItemDrops", Label = "Выпадение предметов при смерти (экспериментально)", IsBool = true },
+        new() { Section = "ГЕЙМПЛЕЙ", Key = "bEnableXpSync", Label = "Синхронизация опыта в бою", IsBool = true },
+        new() { Section = "ГЕЙМПЛЕЙ", Key = "bAutoPartyJoin", Label = "Автоматически вступать в группу", IsBool = true },
+        new() { Section = "ГЕЙМПЛЕЙ", Key = "bSyncPlayerCalendar", Label = "Синхронизировать календарь игроков", IsBool = true },
+        new() { Section = "ГЕЙМПЛЕЙ", Key = "bEnableDeathSystem", Label = "Кастомная система смерти", IsBool = true },
+        new() { Section = "ГЕЙМПЛЕЙ", Key = "bSyncPlayerHomes", Label = "Синхронизация сундуков/декора в домах", IsBool = true },
+        new() { Section = "ГЕЙМПЛЕЙ", Key = "bEnablePvp", Label = "PvP", IsBool = true },
+        new() { Section = "ГЕЙМПЛЕЙ", Key = "bEnableGreetings", Label = "Приветствия NPC (может спамить репликами)", IsBool = true },
+
+        new() { Section = "ПОЛИТИКА МОДОВ", Key = "bAllowMO2", Label = "Разрешить игроков с Mod Organizer 2", IsBool = true },
+        new() { Section = "ПОЛИТИКА МОДОВ", Key = "bAllowSKSE", Label = "Разрешить игроков с SKSE", IsBool = true },
+        new() { Section = "ПОЛИТИКА МОДОВ", Key = "bEnableModCheck", Label = "Отклонять несовпадающий список модов (loadorder.txt)", IsBool = true },
+
+        new() { Section = "СЕРВЕР", Key = "sServerName", Label = "Название сервера" },
+        new() { Section = "СЕРВЕР", Key = "sPassword", Label = "Пароль для входа (пусто — без пароля)" },
+        new() { Section = "СЕРВЕР", Key = "sAdminPassword", Label = "Пароль администратора (пусто — отключено)" },
+        new() { Section = "СЕРВЕР", Key = "uMaxPlayerCount", Label = "Максимум игроков" },
+        new() { Section = "СЕРВЕР", Key = "uPort", Label = "Порт" },
+        new() { Section = "СЕРВЕР", Key = "bPremiumMode", Label = "60 тиков/сек (вместо 30)", IsBool = true },
+    ];
+
+    // Grouped view of ServerSettings for the "Сервер" tab's editor, keyed by the same Section
+    // label used above - computed once since the set of settings/groups never changes at runtime.
+    public List<ServerSettingGroup> ServerSettingGroups { get; }
+
     public MainViewModel()
     {
+        ServerSettingGroups = ServerSettings
+            .GroupBy(s => s.Section)
+            .Select(g => new ServerSettingGroup(g.Key, g.ToList()))
+            .ToList();
+
         SelfUpdater.CleanupPreviousUpdate();
 
         _settings = LauncherSettings.Load();
@@ -155,13 +205,51 @@ public partial class MainViewModel : ObservableObject
         if (string.IsNullOrWhiteSpace(GameRoot) || !Directory.Exists(GameRoot))
         {
             IsSkseInstalled = false;
+            IsAddressLibraryInstalled = false;
             IsStrInstalled = false;
             return;
         }
 
         IsSkseInstalled = DependencyInstaller.IsSkseInstalled(GameRoot);
+        IsAddressLibraryInstalled = DependencyInstaller.IsAddressLibraryInstalled(GameRoot);
         IsStrInstalled = DependencyInstaller.IsStrInstalled(GameRoot);
         _serverManager = new ServerManager(GameRoot);
+        LoadServerSettings();
+    }
+
+    private void LoadServerSettings()
+    {
+        if (_serverManager is null)
+            return;
+
+        foreach (var item in ServerSettings)
+        {
+            var raw = _serverManager.ReadIniValue(item.Key);
+            if (raw is null)
+                continue;
+
+            if (item.IsBool)
+                item.BoolValue = bool.TryParse(raw, out var parsed) && parsed;
+            else
+                item.StringValue = raw;
+        }
+    }
+
+    [RelayCommand]
+    private void SaveServerSettings()
+    {
+        if (_serverManager is null)
+        {
+            StatusMessage = "Сначала укажи папку игры.";
+            return;
+        }
+
+        foreach (var item in ServerSettings)
+            _serverManager.WriteIniValue(item.Key, item.IsBool ? (item.BoolValue ? "true" : "false") : item.StringValue.Trim());
+
+        StatusMessage = IsServerRunning
+            ? "Настройки сервера сохранены. Перезапусти сервер, чтобы они вступили в силу."
+            : "Настройки сервера сохранены.";
     }
 
     [RelayCommand]
@@ -261,6 +349,41 @@ public partial class MainViewModel : ObservableObject
         catch (IOException ex)
         {
             StatusMessage = $"Не удалось установить SKSE: {ex.Message}";
+        }
+        finally
+        {
+            RefreshDependencyState();
+        }
+    }
+
+    [RelayCommand]
+    private void OpenAddressLibraryDownloadPage()
+    {
+        DependencyInstaller.OpenAddressLibraryDownloadPage();
+        StatusMessage = "Скачай архив Address Library со страницы в браузере, затем нажми «Установить из файла».";
+    }
+
+    [RelayCommand]
+    private void InstallAddressLibraryFromFile()
+    {
+        if (string.IsNullOrWhiteSpace(GameRoot))
+        {
+            StatusMessage = "Сначала укажи папку игры.";
+            return;
+        }
+
+        var dialog = new OpenFileDialog { Title = "Выбери скачанный архив Address Library", Filter = "Архивы (*.7z;*.zip;*.rar)|*.7z;*.zip;*.rar" };
+        if (dialog.ShowDialog() != true)
+            return;
+
+        try
+        {
+            _dependencyInstaller.InstallModArchive(dialog.FileName, GameRoot);
+            StatusMessage = "Address Library установлена.";
+        }
+        catch (IOException ex)
+        {
+            StatusMessage = $"Не удалось установить Address Library: {ex.Message}";
         }
         finally
         {
@@ -525,7 +648,7 @@ public partial class MainViewModel : ObservableObject
 
         if (!IsNexusPremium)
         {
-            ModsStatus = "Без Premium скачивание только вручную — открываю страницу мода, нажми «Установить из файла» после скачивания.";
+            ModsStatus = "Без Premium — нажми зелёную кнопку «Mod Manager Download» (не «Manual») на странице мода, лаунчер подхватит скачивание сам.";
             OpenModPage(SelectedMod);
             return;
         }
@@ -534,7 +657,7 @@ public partial class MainViewModel : ObservableObject
         var tempFile = Path.Combine(Path.GetTempPath(), $"nexus-mod-{Guid.NewGuid():N}-{file.FileName}");
         try
         {
-            var downloadUrl = await _nexusClient.GetPremiumDownloadLinkAsync(SelectedMod.ModId, file.FileId, CancellationToken.None);
+            var downloadUrl = await _nexusClient.GetDownloadLinkAsync(SelectedMod.ModId, file.FileId, null, null, CancellationToken.None);
             await _dependencyInstaller.DownloadFileAsync(downloadUrl, tempFile, null, CancellationToken.None);
             _dependencyInstaller.InstallModArchive(tempFile, GameRoot);
             ModsStatus = $"Мод «{SelectedMod.Name}» установлен.";
@@ -575,6 +698,133 @@ public partial class MainViewModel : ObservableObject
         catch (IOException ex)
         {
             ModsStatus = $"Не удалось установить: {ex.Message}";
+        }
+    }
+
+    /// <summary>
+    /// The official API's trending/latest_added/latest_updated endpoints are fixed-length lists
+    /// (no paging, no search) - this is the only way to reach an arbitrary mod through them.
+    /// Accepts a bare numeric id or any nexusmods.com mod page URL.
+    /// </summary>
+    [RelayCommand]
+    private async Task LookupModAsync()
+    {
+        if (!IsNexusConnected)
+        {
+            ModsStatus = "Сначала подключи Nexus API-ключ.";
+            return;
+        }
+
+        var modId = ParseModId(ModLookupInput);
+        if (modId is null)
+        {
+            ModsStatus = "Не распознал ссылку или ID мода.";
+            return;
+        }
+
+        IsLoadingMods = true;
+        try
+        {
+            var mod = await _nexusClient.GetModAsync(modId.Value, CancellationToken.None);
+            var existing = Mods.FirstOrDefault(m => m.ModId == mod.ModId);
+            if (existing is not null)
+                Mods.Remove(existing);
+            Mods.Insert(0, mod);
+            SelectedMod = mod;
+            ModsStatus = $"Найден мод «{mod.Name}».";
+        }
+        catch (NexusApiException ex)
+        {
+            ModsStatus = ex.Message;
+        }
+        catch (HttpRequestException ex)
+        {
+            ModsStatus = $"Ошибка сети: {ex.Message}";
+        }
+        finally
+        {
+            IsLoadingMods = false;
+        }
+    }
+
+    private static int? ParseModId(string input)
+    {
+        input = input.Trim();
+        if (input.Length == 0)
+            return null;
+
+        if (int.TryParse(input, out var plainId))
+            return plainId;
+
+        if (Uri.TryCreate(input, UriKind.Absolute, out var uri))
+        {
+            var match = System.Text.RegularExpressions.Regex.Match(uri.AbsolutePath, @"/mods/(\d+)");
+            if (match.Success && int.TryParse(match.Groups[1].Value, out var urlId))
+                return urlId;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Entry point for an nxm:// link, forwarded here from either App's pipe server (we were
+    /// already running when the Nexus "Mod Manager Download" button was clicked) or the pending
+    /// link App captured from our own startup args (we were launched by that click).
+    /// </summary>
+    public void HandleNxmLink(string nxmUrl) => _ = HandleNxmLinkAsync(nxmUrl);
+
+    private async Task HandleNxmLinkAsync(string nxmUrl)
+    {
+        if (!Uri.TryCreate(nxmUrl, UriKind.Absolute, out var uri) || !uri.Scheme.Equals("nxm", StringComparison.OrdinalIgnoreCase))
+            return;
+
+        // nxm://<game-domain>/mods/<modId>/files/<fileId>?key=...&expires=...
+        var segments = uri.AbsolutePath.Trim('/').Split('/');
+        if (segments.Length < 3 || !int.TryParse(segments[1], out var modId) || !long.TryParse(segments[^1], out var fileId))
+        {
+            ModsStatus = "Не удалось разобрать ссылку nxm.";
+            return;
+        }
+
+        var queryParams = uri.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries)
+            .Select(p => p.Split('=', 2))
+            .Where(p => p.Length == 2)
+            .ToDictionary(p => p[0], p => Uri.UnescapeDataString(p[1]), StringComparer.OrdinalIgnoreCase);
+
+        queryParams.TryGetValue("key", out var key);
+        long? expires = queryParams.TryGetValue("expires", out var expiresStr) && long.TryParse(expiresStr, out var parsedExpires)
+            ? parsedExpires
+            : null;
+
+        if (string.IsNullOrWhiteSpace(GameRoot))
+        {
+            StatusMessage = "Сначала укажи папку игры в Настройках — потом повтори скачивание мода на сайте Nexus.";
+            SelectedTab = 2;
+            return;
+        }
+
+        SelectedTab = 3;
+        ModsStatus = $"Скачиваю мод по ссылке с Nexus (id {modId})...";
+        var tempFile = Path.Combine(Path.GetTempPath(), $"nexus-mod-{Guid.NewGuid():N}.archive");
+        try
+        {
+            var downloadUrl = await _nexusClient.GetDownloadLinkAsync(modId, fileId, key, expires, CancellationToken.None);
+            await _dependencyInstaller.DownloadFileAsync(downloadUrl, tempFile, null, CancellationToken.None);
+            _dependencyInstaller.InstallModArchive(tempFile, GameRoot);
+            ModsStatus = $"Мод (id {modId}) установлен.";
+        }
+        catch (NexusApiException ex)
+        {
+            ModsStatus = ex.Message;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException)
+        {
+            ModsStatus = $"Не удалось установить: {ex.Message}";
+        }
+        finally
+        {
+            if (File.Exists(tempFile))
+                File.Delete(tempFile);
         }
     }
 }
