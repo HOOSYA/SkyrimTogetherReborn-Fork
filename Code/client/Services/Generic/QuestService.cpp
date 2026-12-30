@@ -8,6 +8,7 @@
 #include <Services/QuestService.h>
 #include <Services/ImguiService.h>
 #include <Services/OverlayService.h>
+#include <Services/SharedProgressService.h>
 #include <Services/TransportService.h>
 
 #include <OverlayApp.hpp>
@@ -113,6 +114,10 @@ BSTEventResult QuestService::OnEvent(const TESQuestStartStopEvent* apEvent, cons
     if (ScopedQuestOverride::IsOverriden())
         return BSTEventResult::kOk;
 
+    // Quests set off by catching up with the party, which is past them already
+    if (m_world.ctx().at<SharedProgressService>().IsCatchingUp())
+        return BSTEventResult::kOk;
+
     // The quest only failed to start here (e.g. a required alias didn't fill), others may be running it
     if (apEvent->started && apEvent->failed)
         return BSTEventResult::kOk;
@@ -170,6 +175,10 @@ BSTEventResult QuestService::OnEvent(const TESQuestStartStopEvent* apEvent, cons
 BSTEventResult QuestService::OnEvent(const TESQuestStageEvent* apEvent, const EventDispatcher<TESQuestStageEvent>*)
 {
     if (ScopedQuestOverride::IsOverriden())
+        return BSTEventResult::kOk;
+
+    // Quests set off by catching up with the party, which is past them already
+    if (m_world.ctx().at<SharedProgressService>().IsCatchingUp())
         return BSTEventResult::kOk;
 
     if (!m_world.Get().GetPartyService().IsInParty())
@@ -523,6 +532,19 @@ void QuestService::OnQuestUpdate(const NotifyQuestUpdate& aUpdate) noexcept
         return;
     }
 
+    // Quests only move forward: one that's finished here isn't restarted or taken back to an earlier stage by a member who
+    // is only just getting there
+    if (pQuest->flags & TESQuest::Flags::Completed)
+    {
+        const bool cIsRestart = aUpdate.Status == NotifyQuestUpdate::Started && (pQuest->flags & TESQuest::Flags::RunOnce);
+        const bool cIsEarlier = aUpdate.Status == NotifyQuestUpdate::StageUpdate && aUpdate.Stage < pQuest->currentStage;
+        if (cIsRestart || cIsEarlier)
+        {
+            spdlog::info("Remote quest {:X} is already finished here, ignoring stage {}, status {}", formId, aUpdate.Stage, aUpdate.Status);
+            return;
+        }
+    }
+
     // A member stage the leader's playing scene checks can push it past its own scripts (a phase ending before its lines
     // and scripts ran), so hold it, and the stages after it, until the scene gets there or reaches it itself.
     const bool cIsLeaderStage = aUpdate.Status == NotifyQuestUpdate::StageUpdate && m_world.GetPartyService().IsLeader();
@@ -639,7 +661,8 @@ bool QuestService::IsNonSyncableQuest(TESQuest* apQuest)
     // known exceptions that should be excluded that are in the table.
     return    apQuest->stages.Empty() 
            || std::find(kNonSyncableQuestIds.begin(), kNonSyncableQuestIds.end(), apQuest->formID) != kNonSyncableQuestIds.end()
-           || IsHearthfireHouseQuest(apQuest);
+           || IsHearthfireHouseQuest(apQuest)
+           || World::Get().ctx().at<SharedProgressService>().IsBlocklisted(apQuest);
 }
 
 void QuestService::DebugDumpQuests()

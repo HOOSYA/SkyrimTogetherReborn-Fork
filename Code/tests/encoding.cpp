@@ -21,6 +21,9 @@
 #include <Messages/RideRequest.h>
 #include <Messages/NotifyRide.h>
 #include <Messages/EmoteRequest.h>
+#include <Messages/SharedProgressRequest.h>
+#include <Messages/NotifySharedProgress.h>
+#include <Structs/ServerSettings.h>
 #include <Messages/NotifyEmote.h>
 #include <Messages/FastTravelRequest.h>
 #include <Messages/NotifyFastTravel.h>
@@ -1185,5 +1188,68 @@ TEST_CASE("Emote messages", "[encoding.packets]")
         recvMessage.DeserializeRaw(reader);
         REQUIRE(sendMessage == recvMessage);
         REQUIRE(!recvMessage.Looping);
+    }
+}
+
+TEST_CASE("Shared progress messages", "[encoding.packets]")
+{
+    {
+        Buffer buff(8000);
+        SharedProgressRequest sendMessage, recvMessage;
+        sendMessage.TargetId = 7;
+        sendMessage.Payload.Kind = SharedProgressKind::Quests;
+        for (uint32_t i = 0; i < SharedProgressPayload::kMaxEntries; ++i)
+            sendMessage.Payload.Entries.push_back({GameId(i % 5, 0xD0000 + i), i | SharedProgressPayload::kQuestCompleted});
+        Buffer::Writer writer(&buff);
+        sendMessage.Serialize(writer);
+        Buffer::Reader reader(&buff);
+        uint64_t trash;
+        reader.ReadBits(trash, 8);
+        recvMessage.DeserializeRaw(reader);
+        REQUIRE(sendMessage == recvMessage);
+        REQUIRE(recvMessage.Payload.GetFeature() == kShareQuests);
+    }
+    {
+        Buffer buff(300);
+        NotifySharedProgress sendMessage, recvMessage;
+        sendMessage.PlayerId = 70000;
+        sendMessage.Username = "Lydia";
+        sendMessage.Payload.Kind = SharedProgressKind::NewsEntered;
+        sendMessage.Payload.Entries.push_back({GameId(0, 0x18C91), 0});
+        sendMessage.Payload.Text = "Bleak Falls Barrow";
+        Buffer::Writer writer(&buff);
+        sendMessage.Serialize(writer);
+        Buffer::Reader reader(&buff);
+        uint64_t trash;
+        reader.ReadBits(trash, 8);
+        recvMessage.DeserializeRaw(reader);
+        REQUIRE(sendMessage == recvMessage);
+        REQUIRE(recvMessage.Payload.GetFeature() == kShareNews);
+    }
+    {
+        // More entries than a message holds: refused as a whole.
+        Buffer buff(8000);
+        SharedProgressPayload sent, received;
+        sent.Kind = SharedProgressKind::Keys;
+        sent.Entries.resize(SharedProgressPayload::kMaxEntries + 1);
+        Buffer::Writer writer(&buff);
+        sent.Serialize(writer);
+        Buffer::Reader reader(&buff);
+        received.Deserialize(reader);
+        REQUIRE(received.Kind == SharedProgressKind::Count);
+        REQUIRE(received.Entries.empty());
+        REQUIRE(received.GetFeature() == 0);
+    }
+    {
+        Buffer buff(300);
+        ServerSettings sent, received;
+        sent.ReviveWindow = 30.f;
+        sent.SharedProgress = kShareKeys | kShareCatchUp;
+        sent.QuestBlocklist = "MQ102,0x3AC44";
+        Buffer::Writer writer(&buff);
+        sent.Serialize(writer);
+        Buffer::Reader reader(&buff);
+        received.Deserialize(reader);
+        REQUIRE(sent == received);
     }
 }

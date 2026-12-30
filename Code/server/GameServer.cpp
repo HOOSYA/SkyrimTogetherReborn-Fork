@@ -16,6 +16,7 @@
 #include <Messages/NotifyPlayerJoined.h>
 #include <Messages/NotifyPlayerLeft.h>
 #include <Messages/NotifySettingsChange.h>
+#include <Services/SharedProgressService.h>
 #include <console/ConsoleRegistry.h>
 #include <resources/ResourceCollection.h>
 
@@ -155,6 +156,8 @@ ServerSettings GetSettings()
     settings.AutoPartyJoin = bAutoPartyJoin;
     settings.ConsoleCommandsAllowed = bAllowConsoleCommands;
     settings.ReviveWindow = bEnableRevive && bEnableDeathSystem ? std::clamp(fReviveWindow.as_float(), 5.f, 300.f) : 0.f;
+    settings.SharedProgress = SharedProgressService::GetFeatures();
+    settings.QuestBlocklist = SharedProgressService::GetQuestBlocklist();
     return settings;
 }
 

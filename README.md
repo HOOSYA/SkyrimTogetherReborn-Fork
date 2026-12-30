@@ -9,7 +9,13 @@ installs beside the official Skyrim Together Reborn files and replaces none of t
 
 ## Features
 
-- **Emote wheel** *(new in v1.4.6)*: hold **G** for a wheel of 94 of the game's own idle animations in 8 pages
+- **Shared progress** *(in testing)*: what one party member finds or learns, the whole party gets. Quests (including the
+  journal's miscellaneous ones), keys, map discoveries with fast travel, picked locks, ingredient effects and words of
+  power are shared, and the party hears about level ups, new spells and dungeons entered or cleared. A player who joins
+  the party or loads a save catches up with what the party already has. This changes their save, so keep a backup. The
+  host can turn off each part under `[SharedProgress]` in the server's settings file, and list quests to leave out in
+  `sQuestBlocklist`.
+- **Emote wheel** *(v1.4.6)*: hold **G** for a wheel of 94 of the game's own idle animations in 8 pages
   (greetings, gestures, emotions, music and dance, sitting and resting, faith, chores, soldier). Let go of G over one,
   or tap G and click one, to play it; every other player sees it. Poses such as sitting, lying down or playing the
   lute last until you walk or jump, or pick Stop in the middle of the wheel, and players who join later see them too.

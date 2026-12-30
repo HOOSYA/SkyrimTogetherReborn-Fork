@@ -68,7 +68,9 @@ struct TESContainerChangedEvent
 {
     uint32_t oldContainerID;
     uint32_t newContainerID;
-    uint8_t pad8[0xC];
+    uint32_t baseFormID;
+    int32_t count;
+    uint8_t pad10[0x4];
 };
 
 struct TESDeathEvent

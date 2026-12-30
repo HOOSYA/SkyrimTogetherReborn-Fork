@@ -19,7 +19,8 @@ struct TESQuest;
  *
  * Sending: TESQuestStartStopEvent and TESQuestStageEvent go out as RequestQuestUpdate, only in a party (outside one, an
  * update may prompt the overlay to suggest one). Failed starts, quests without stages and those in
- * kNonSyncableQuestIds are never sent, and the server drops None/Miscellaneous ones unless bEnableMiscQuestSync is set.
+ * kNonSyncableQuestIds are never sent, and the server drops None ones unless bEnableMiscQuestSync is set
+ * and Miscellaneous ones unless that or SharedProgress:bMiscQuests is. SharedProgressService handles catching up.
  *
  * Relaying: the server sends updates to the rest of the party as NotifyQuestUpdate. Members' scripts often reach the
  * same stage on their own, so it relays each once, from whoever reaches it first, until the quest next starts or stops.

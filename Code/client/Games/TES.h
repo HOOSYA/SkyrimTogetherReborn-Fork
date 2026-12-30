@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Forms/TESForm.h>
+
 struct NEW_REFR_DATA;
 struct TESObjectCELL;
 struct TESWorldSpace;
@@ -109,6 +111,12 @@ struct ModManager
     uint32_t Spawn(NiPoint3& aPosition, NiPoint3& aRotation, TESObjectCELL* apParentCell, TESWorldSpace* apWorldSpace, Actor* apCharacter) noexcept;
     Mod* GetByName(const char* acpName) const noexcept;
     TESObjectCELL* GetCellFromCoordinates(int32_t aX, int32_t aY, TESWorldSpace* aWorldSpace, bool aSpawnCell) noexcept;
+
+    // Every loaded form of a type.
+    template <class T> [[nodiscard]] const GameArray<T*>& GetForms(FormType aType) const noexcept
+    {
+        return *reinterpret_cast<const GameArray<T*>*>(reinterpret_cast<const uint8_t*>(this) + 0x10 + static_cast<size_t>(aType) * 0x18);
+    }
 
     // Form arrays start at 0x10 and are indexed by FormType, 0x18 bytes each.
     uint8_t pad0[0x118];

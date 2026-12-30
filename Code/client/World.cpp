@@ -30,6 +30,7 @@
 #include <Services/HearthfireService.h>
 #include <Services/RaceMenuService.h>
 #include <Services/EmoteService.h>
+#include <Services/SharedProgressService.h>
 
 #include <Events/PreUpdateEvent.h>
 #include <Events/UpdateEvent.h>
@@ -73,6 +74,7 @@ World::World()
     ctx().emplace<HearthfireService>(*this, m_dispatcher, m_transport);
     ctx().emplace<RaceMenuService>(*this, m_dispatcher, m_transport);
     ctx().emplace<EmoteService>(*this, m_dispatcher, m_transport);
+    ctx().emplace<SharedProgressService>(*this, m_dispatcher, m_transport);
 
     BehaviorVar::Get()->Init();
 }
