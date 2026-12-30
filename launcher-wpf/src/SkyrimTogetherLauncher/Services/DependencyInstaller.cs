@@ -2,8 +2,10 @@ using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Net.Http;
+using System.Windows;
 using SharpCompress.Archives;
 using SharpCompress.Common;
+using SkyrimTogetherLauncher.Services.Fomod;
 
 namespace SkyrimTogetherLauncher.Services;
 
@@ -202,12 +204,20 @@ public sealed class DependencyInstaller
 
     /// <summary>
     /// Extracts a downloaded mod archive (.zip/.7z/.rar, as distributed by Nexus) into the game's
-    /// Data\ folder. Most mod archives already mirror Data\'s own layout at their root; some wrap
-    /// everything in one extra "mod name" folder first, which we detect and strip.
+    /// Data\ folder. If the archive is a FOMOD package (has a fomod/ModuleConfig.xml), walks the
+    /// user through its install steps instead - see <see cref="InstallFomodArchive"/>. Otherwise,
+    /// most mod archives already mirror Data\'s own layout at their root; some wrap everything in
+    /// one extra "mod name" folder first, which we detect and strip.
     /// </summary>
-    public void InstallModArchive(string archivePath, string gameRoot)
+    /// <returns>False if the user cancelled a FOMOD's install dialog; true otherwise.</returns>
+    public bool InstallModArchive(string archivePath, string gameRoot)
     {
         using var archive = ArchiveFactory.Open(archivePath);
+
+        var fomod = FomodInstaller.TryLoad(archive);
+        if (fomod is { } loaded)
+            return InstallFomodArchive(archive, loaded.Package, loaded.PackageRootPrefix, gameRoot);
+
         var entries = archive.Entries.Where(e => !e.IsDirectory).ToList();
 
         var looksWrapped = entries.Count > 0 && entries.All(e =>
@@ -236,5 +246,49 @@ public sealed class DependencyInstaller
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
             entry.WriteToFile(destination, new ExtractionOptions { Overwrite = true });
         }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Applies a FOMOD package: shows the step-by-step choice dialog only if the package actually
+    /// has a real choice anywhere, otherwise silently applies each group's default selection
+    /// (Required/Recommended plugins). Warns if the installed files need SKSE/Address Library and
+    /// either isn't present yet.
+    /// </summary>
+    private bool InstallFomodArchive(IArchive archive, FomodPackage package, string packageRootPrefix, string gameRoot)
+    {
+        List<FomodPlugin> selectedPlugins;
+        if (package.HasAnyRealChoice)
+        {
+            var window = new FomodInstallWindow(package) { Owner = Application.Current.MainWindow };
+            if (window.ShowDialog() != true)
+                return false;
+            selectedPlugins = window.SelectedPlugins;
+        }
+        else
+        {
+            selectedPlugins = package.InstallSteps
+                .SelectMany(step => step.Groups)
+                .SelectMany(FomodSelectionDefaults.GetDefaultSelection)
+                .ToList();
+        }
+
+        var dataDir = Path.Combine(gameRoot, "Data");
+        FomodInstaller.Apply(archive, packageRootPrefix, package, selectedPlugins, dataDir);
+
+        var installsSksePlugin = package.RequiredFiles.Concat(selectedPlugins.SelectMany(p => p.Files))
+            .Any(f => !f.IsFolder && f.Destination.Replace('\\', '/').Contains("SKSE/Plugins/", StringComparison.OrdinalIgnoreCase)
+                && f.Destination.EndsWith(".dll", StringComparison.OrdinalIgnoreCase));
+        if (installsSksePlugin && (!IsSkseInstalled(gameRoot) || !IsAddressLibraryInstalled(gameRoot)))
+        {
+            MessageBox.Show(
+                $"«{package.ModuleName}» устанавливает плагин SKSE, а SKSE и/или Address Library for SKSE Plugins у тебя ещё не стоят — без них этот мод не заработает. Поставь их во вкладке «Зависимости».",
+                "Нужна ещё одна зависимость",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+        }
+
+        return true;
     }
 }
