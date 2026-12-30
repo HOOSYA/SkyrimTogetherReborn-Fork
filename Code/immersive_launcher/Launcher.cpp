@@ -48,7 +48,7 @@ bool LaunchContext::GetLoaded()
 }
 
 // Everything is nothing, life is worth living, just look to the stars
-#define DIE_NOW(err)  \
+#define LAUNCHER_DIE_NOW(err)  \
     {                 \
         Die(err);     \
         return false; \
@@ -84,7 +84,7 @@ int StartUp(int argc, char** argv)
     SetMaxstdio();
 
     if (!EarlyInstallSucceeded())
-        DIE_NOW(L"Early load install failed. Tell Force about this.");
+        LAUNCHER_DIE_NOW(L"Early load install failed. Tell Force about this.");
 
     auto LC = std::make_unique<LaunchContext>();
     g_context = LC.get();
@@ -99,11 +99,11 @@ int StartUp(int argc, char** argv)
         }
 
         if (ec)
-            DIE_NOW(ec);
+            LAUNCHER_DIE_NOW(ec);
     }
 
     if (!oobe::SelectInstall(askSelect))
-        DIE_NOW(L"Failed to select game install.");
+        LAUNCHER_DIE_NOW(L"Failed to select game install.");
 
     // Bind path environment.
     loader::InstallPathRouting(LC->gamePath);
@@ -126,16 +126,16 @@ bool LoadProgram(LaunchContext& LC)
 {
     auto content = TiltedPhoques::LoadFile(LC.exePath);
     if (content.empty())
-        DIE_NOW(L"Failed to mount game executable");
+        LAUNCHER_DIE_NOW(L"Failed to mount game executable");
 
     LC.Version = QueryFileVersion(LC.exePath.c_str());
     if (LC.Version.empty())
-        DIE_NOW(L"Failed to query game version");
+        LAUNCHER_DIE_NOW(L"Failed to query game version");
     LC.SetLoaded();
 
     ExeLoader loader(CurrentTarget.exeLoadSz);
     if (!loader.Load(reinterpret_cast<uint8_t*>(content.data())))
-        DIE_NOW(L"Fatal error while mapping executable");
+        LAUNCHER_DIE_NOW(L"Fatal error while mapping executable");
 
     LC.gameMain = loader.GetEntryPoint();
     return true;

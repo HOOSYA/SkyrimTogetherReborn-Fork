@@ -76,7 +76,7 @@ void Hook_StopTimer(int type)
     StopTimer(type);
 }
 
-static TiltedPhoques::Initializer s_viewportHooks(
+static TiltedPhoques::Initializer s_graphicsRendererViewportHooks(
     []()
     {
         const VersionDbPtr<void> initWindowLoc(77226);

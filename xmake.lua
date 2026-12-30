@@ -38,6 +38,15 @@ option("skyrim_version")
     end)
 option_end()
 
+-- Was referenced below via has_config() but never actually declared as a settable option,
+-- so --unitybuild=true was silently rejected by xmake and clean builds always compiled every
+-- translation unit individually. Batches files into fewer TUs to cut full-rebuild time.
+option("unitybuild")
+    set_default(false)
+    set_showmenu(true)
+    set_description("Batch source files into fewer translation units for faster clean builds")
+option_end()
+
 if has_config("unitybuild") then
     add_rules("c.unity_build")
     add_rules("c++.unity_build", {batchsize = 12})

@@ -1,7 +1,7 @@
 
 #include <Interface/Menus/MapMenu.h>
 
-static TiltedPhoques::Initializer s_init(
+static TiltedPhoques::Initializer s_mapMenuInit(
     []() {
 // Disabled because the mapmenu in first person breaks.
 // I fix that later, but for now it doesn't break gameplay.

@@ -13,9 +13,9 @@ using namespace TiltedPhoques;
 
 namespace
 {
-constexpr wchar_t kTiltedRegistryPath[] = LR"(Software\TiltedPhoques\TiltedEvolution\)" SHORT_NAME;
+constexpr wchar_t kPathArgTiltedRegistryPath[] = LR"(Software\TiltedPhoques\TiltedEvolution\)" SHORT_NAME;
 
-#define DIE_NOW(err)    \
+#define PATH_ARGUMENT_DIE_NOW(err)    \
     {                   \
         Die(err, true); \
         return false;   \
@@ -52,7 +52,7 @@ bool ValidatePath(const std::wstring& acPath)
     if (!errorText.empty())
     {
         errorText += L"\nPath: " + acPath;
-        DIE_NOW(errorText.c_str())
+        PATH_ARGUMENT_DIE_NOW(errorText.c_str())
     }
 
     return true;
@@ -66,15 +66,15 @@ bool PathArgument(const std::string& acPath)
 
     if (!ValidatePath(cExePath))
     {
-        DIE_NOW(L"Failed to validate path")
+        PATH_ARGUMENT_DIE_NOW(L"Failed to validate path")
     }
 
     // Write to registry so oobe::SelectInstall can handle the rest
-    const bool result = Registry::WriteString<wchar_t>(HKEY_CURRENT_USER, kTiltedRegistryPath, L"TitlePath", cTitlePath) && Registry::WriteString<wchar_t>(HKEY_CURRENT_USER, kTiltedRegistryPath, L"TitleExe", cExePath);
+    const bool result = Registry::WriteString<wchar_t>(HKEY_CURRENT_USER, kPathArgTiltedRegistryPath, L"TitlePath", cTitlePath) && Registry::WriteString<wchar_t>(HKEY_CURRENT_USER, kPathArgTiltedRegistryPath, L"TitleExe", cExePath);
 
     if (!result)
     {
-        DIE_NOW(L"Failed to write to registry")
+        PATH_ARGUMENT_DIE_NOW(L"Failed to write to registry")
     }
 
     return true;
