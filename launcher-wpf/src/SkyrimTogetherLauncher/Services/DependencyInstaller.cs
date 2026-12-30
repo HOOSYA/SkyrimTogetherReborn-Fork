@@ -17,8 +17,20 @@ public sealed class DependencyInstaller
     public const string SkseNexusPageUrl =
         "https://www.nexusmods.com/skyrimspecialedition/mods/30379?tab=files";
 
+    // STR's own launcher (and the client DLL itself, see Code/client/main.cpp) requires this as
+    // well as SKSE - without it every SKSE plugin that resolves addresses through it (including
+    // our client) refuses to load.
+    public const string AddressLibraryNexusPageUrl =
+        "https://www.nexusmods.com/skyrimspecialedition/mods/32444?tab=files";
+
     public static bool IsSkseInstalled(string gameRoot) =>
         File.Exists(Path.Combine(gameRoot, "skse64_loader.exe"));
+
+    public static bool IsAddressLibraryInstalled(string gameRoot)
+    {
+        var pluginsDir = Path.Combine(gameRoot, "Data", "SKSE", "Plugins");
+        return Directory.Exists(pluginsDir) && Directory.EnumerateFiles(pluginsDir, "version-*.bin").Any();
+    }
 
     public static bool IsStrInstalled(string gameRoot) =>
         File.Exists(Path.Combine(gameRoot, "SkyrimTogetherReborn", "SkyrimTogether.exe"));
@@ -26,6 +38,11 @@ public sealed class DependencyInstaller
     public static void OpenSkseDownloadPage()
     {
         Process.Start(new ProcessStartInfo(SkseNexusPageUrl) { UseShellExecute = true });
+    }
+
+    public static void OpenAddressLibraryDownloadPage()
+    {
+        Process.Start(new ProcessStartInfo(AddressLibraryNexusPageUrl) { UseShellExecute = true });
     }
 
     /// <summary>
