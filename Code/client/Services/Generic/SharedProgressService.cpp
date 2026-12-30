@@ -62,6 +62,7 @@ const char* NameOf(const TESForm* apForm) noexcept
 
 void Hud(const std::string& acMessage) noexcept
 {
+    spdlog::info("[SharedProgressService]: message: {}", acMessage);
     Utils::ShowHudMessage(String(acMessage.c_str()));
 }
 
@@ -77,6 +78,9 @@ TESObjectREFR* MarkerById(uint32_t aFormId) noexcept
     auto* pRef = Cast<TESObjectREFR>(TESForm::GetById(aFormId));
     return pRef && pRef->baseForm && pRef->baseForm->formID == kMapMarkerBase ? pRef : nullptr;
 }
+
+// The Papyrus name, which PAPYRUS_FUNCTION also uses as the type
+using ObjectReference = TESObjectREFR;
 
 bool IsMarkerVisible(TESObjectREFR* apMarker) noexcept
 {
