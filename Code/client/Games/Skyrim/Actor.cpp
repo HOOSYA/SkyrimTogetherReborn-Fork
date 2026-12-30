@@ -231,7 +231,14 @@ GamePtr<Actor> Actor::Create(TESNPC* apBaseForm) noexcept
     if (pCell && !(pCell->cellFlags & 1))
         pCell = nullptr;
 
-    ModManager::Get()->Spawn(position, rotation, pCell, pWorldSpace, pActor);
+    // A failed placement leaves the actor without a form id or handle, and nothing but the GamePtr here holds it. Don't
+    // let callers queue engine work on an actor that is freed as soon as they drop it.
+    const uint32_t cHandle = ModManager::Get()->Spawn(position, rotation, pCell, pWorldSpace, pActor);
+    if (cHandle == 0 || pActor->formID == 0)
+    {
+        spdlog::error("Actor::Create: failed to place an actor with base form {:X}", apBaseForm ? apBaseForm->formID : 0);
+        return {};
+    }
 
     pActor->ForcePosition(position);
 
