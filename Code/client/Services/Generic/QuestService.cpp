@@ -115,7 +115,7 @@ BSTEventResult QuestService::OnEvent(const TESQuestStartStopEvent* apEvent, cons
         return BSTEventResult::kOk;
 
     // Quests set off by catching up with the party, which is past them already
-    if (m_world.ctx().at<SharedProgressService>().IsCatchingUp())
+    if (m_world.ctx().at<SharedProgressService>().IsBehindParty(apEvent->formId, 0))
         return BSTEventResult::kOk;
 
     // The quest only failed to start here (e.g. a required alias didn't fill), others may be running it
@@ -178,7 +178,7 @@ BSTEventResult QuestService::OnEvent(const TESQuestStageEvent* apEvent, const Ev
         return BSTEventResult::kOk;
 
     // Quests set off by catching up with the party, which is past them already
-    if (m_world.ctx().at<SharedProgressService>().IsCatchingUp())
+    if (m_world.ctx().at<SharedProgressService>().IsBehindParty(apEvent->formId, apEvent->stageId))
         return BSTEventResult::kOk;
 
     if (!m_world.Get().GetPartyService().IsInParty())
@@ -578,7 +578,9 @@ void QuestService::OnQuestUpdate(const NotifyQuestUpdate& aUpdate) noexcept
     case NotifyQuestUpdate::Started:
     {
         pQuest->ScriptSetStage(aUpdate.Stage);
-        pQuest->SetActive(true);
+        // Following every small task a member picks up would swamp the compass
+        if (pQuest->type != TESQuest::Type::None && pQuest->type != TESQuest::Type::Miscellaneous)
+            pQuest->SetActive(true);
         bResult = true;
         spdlog::info("Remote quest started: {:X}, stage: {}", formId, aUpdate.Stage);
         break;
