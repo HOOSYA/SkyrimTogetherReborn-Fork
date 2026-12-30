@@ -135,7 +135,8 @@ void FastTravelService::OnUpdate(const UpdateEvent&) noexcept
             m_placedBeside = true;
     }
 
-    if (m_joinedPlayerId && cNow >= m_joinCheck)
+    // Not before we stand beside them (or gave up): this ends the join
+    if (m_joinedPlayerId && m_placedBeside && cNow >= m_joinCheck)
     {
         if (PlayerCharacter* pPlayer = PlayerCharacter::Get())
         {
