@@ -233,6 +233,9 @@ void PlayerService::RunRespawnUpdates() noexcept
         m_cachedSecondarySpellId = pPlayer->magicItems[1] ? pPlayer->magicItems[1]->formID : 0;
         m_cachedPowerId = pPlayer->equippedShout ? pPlayer->equippedShout->formID : 0;
 
+        // Up without a revive or respawn (loaded a save): the others can stop coming to help
+        if (m_downed)
+            m_world.ctx().at<ReviveService>().ReportDowned(false);
         m_downed = false;
         return;
     }

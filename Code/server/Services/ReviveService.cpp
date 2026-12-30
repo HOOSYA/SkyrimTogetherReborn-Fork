@@ -3,6 +3,7 @@
 #include <GameServer.h>
 #include <World.h>
 
+#include <Events/PlayerEnterWorldEvent.h>
 #include <Events/PlayerLeaveEvent.h>
 
 #include <Messages/NotifyRevive.h>
@@ -11,6 +12,7 @@
 ReviveService::ReviveService(World& aWorld, entt::dispatcher& aDispatcher) noexcept
     : m_world(aWorld)
     , m_reviveRequestConnection(aDispatcher.sink<PacketEvent<ReviveRequest>>().connect<&ReviveService::OnReviveRequest>(this))
+    , m_playerEnterWorldConnection(aDispatcher.sink<PlayerEnterWorldEvent>().connect<&ReviveService::OnPlayerEnterWorld>(this))
     , m_playerLeaveConnection(aDispatcher.sink<PlayerLeaveEvent>().connect<&ReviveService::OnPlayerLeave>(this))
 {
 }
@@ -47,6 +49,22 @@ void ReviveService::OnReviveRequest(const PacketEvent<ReviveRequest>& acPacket) 
     }
 }
 
+void ReviveService::OnPlayerEnterWorld(const PlayerEnterWorldEvent& acEvent) const noexcept
+{
+    // Someone who just joined can revive whoever is already down.
+    const uint64_t cTick = GameServer::Get()->GetTick();
+    for (const auto& [playerId, respawnTick] : m_downed)
+    {
+        if (playerId == acEvent.pPlayer->GetId())
+            continue;
+        NotifyRevive notify;
+        notify.Event = ReviveEvent::Downed;
+        notify.PlayerId = playerId;
+        notify.Seconds = respawnTick > cTick ? static_cast<float>(respawnTick - cTick) / 1000.f : 0.f;
+        acEvent.pPlayer->Send(notify);
+    }
+}
+
 void ReviveService::OnPlayerLeave(const PlayerLeaveEvent& acEvent) noexcept
 {
     SetDowned(acEvent.pPlayer->GetId(), false);
@@ -59,7 +77,7 @@ void ReviveService::SetDowned(uint32_t aPlayerId, bool aDowned, float aSeconds) 
         return;
 
     if (aDowned)
-        m_downed.insert(aPlayerId);
+        m_downed[aPlayerId] = GameServer::Get()->GetTick() + static_cast<uint64_t>(aSeconds * 1000.f);
     else
         m_downed.erase(aPlayerId);
 
