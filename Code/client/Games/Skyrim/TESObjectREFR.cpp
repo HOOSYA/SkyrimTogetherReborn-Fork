@@ -532,10 +532,9 @@ void TESObjectREFR::GetItemFromExtraData(Inventory::Entry& arEntry, ExtraDataLis
         arEntry.ExtraCharge = pExtraCharge->fCharge;
     }
 
-    if (ExtraEnchantment* pExtraEnchantment = Cast<ExtraEnchantment>(apExtraDataList->GetByType(ExtraDataType::Enchantment)))
+    ExtraEnchantment* pExtraEnchantment = Cast<ExtraEnchantment>(apExtraDataList->GetByType(ExtraDataType::Enchantment));
+    if (pExtraEnchantment && pExtraEnchantment->pEnchantment)
     {
-        TP_ASSERT(pExtraEnchantment->pEnchantment, "Null enchantment in ExtraEnchantment");
-
         modSystem.GetServerModId(pExtraEnchantment->pEnchantment->formID, arEntry.ExtraEnchantId);
 
         if (pExtraEnchantment->pEnchantment->formID & 0xFF000000)
@@ -543,7 +542,7 @@ void TESObjectREFR::GetItemFromExtraData(Inventory::Entry& arEntry, ExtraDataLis
             for (EffectItem* pEffectItem : pExtraEnchantment->pEnchantment->listOfEffects)
             {
                 TP_ASSERT(pEffectItem, "pEffectItem is null.");
-                if (!pEffectItem)
+                if (!pEffectItem || !pEffectItem->pEffectSetting)
                     continue;
 
                 Inventory::EffectItem effect;
@@ -638,9 +637,13 @@ ExtraDataList* TESObjectREFR::GetExtraDataFromItem(const Inventory::Entry& arEnt
             pEnchantment = Cast<EnchantmentItem>(TESForm::GetById(enchantId));
         }
 
-        TP_ASSERT(pEnchantment, "No Enchantment created or found.");
-
-        pExtraDataList->SetEnchantmentData(pEnchantment, arEntry.ExtraEnchantCharge, arEntry.ExtraEnchantRemoveUnequip);
+        // Null when the enchantment, or every effect of a player-made one, comes from a mod this client doesn't have
+        if (pEnchantment)
+            pExtraDataList->SetEnchantmentData(pEnchantment, arEntry.ExtraEnchantCharge, arEntry.ExtraEnchantRemoveUnequip);
+        else
+            spdlog::warn(
+                "Item {:X}:{:X}: skipped enchantment {:X}:{:X}, not found on this client (missing mod?)", arEntry.BaseId.ModId, arEntry.BaseId.BaseId, arEntry.ExtraEnchantId.ModId,
+                arEntry.ExtraEnchantId.BaseId);
     }
 
     if (!arEntry.ExtraPoisonData.IsEmpty())

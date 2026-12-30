@@ -46,6 +46,8 @@
 #include <ExtraData/ExtraTextDisplayData.h>
 #include <Forms/EnchantmentItem.h>
 #include <Forms/AlchemyItem.h>
+#include <Forms/SpellItem.h>
+#include <Forms/TESShout.h>
 #include <Forms/TESObjectCELL.h>
 
 #include <Structs/Skyrim/AnimationGraphDescriptor_BHR_Master.h>
@@ -696,25 +698,40 @@ void Actor::SetMagicEquipment(const MagicEquipment& acEquipment) noexcept
     auto* pEquipManager = EquipManager::Get();
     auto& modSystem = World::Get().GetModSystem();
 
-    if (acEquipment.LeftHandSpell)
+    // The owner may use magic from a mod this client doesn't have, so only equip what exists here
+    const auto equipHandSpell = [&](const GameId& acSpellId, const uint32_t aSlot, const char* apHand)
     {
-        uint32_t mainHandWeaponId = modSystem.GetGameId(acEquipment.LeftHandSpell);
-        spdlog::debug("Setting left hand spell: {:X}", mainHandWeaponId);
-        pEquipManager->EquipSpell(this, TESForm::GetById(mainHandWeaponId), 0);
-    }
+        const uint32_t cSpellId = modSystem.GetGameId(acSpellId);
+        auto* pSpell = Cast<MagicItem>(TESForm::GetById(cSpellId));
+        if (!pSpell)
+        {
+            spdlog::warn("Actor {:X}: skipped {} hand spell {:X}:{:X}, not found on this client (missing mod?)", formID, apHand, acSpellId.ModId, acSpellId.BaseId);
+            return;
+        }
+
+        spdlog::debug("Setting {} hand spell: {:X}", apHand, cSpellId);
+        pEquipManager->EquipSpell(this, pSpell, aSlot);
+    };
+
+    if (acEquipment.LeftHandSpell)
+        equipHandSpell(acEquipment.LeftHandSpell, 0, "left");
 
     if (acEquipment.RightHandSpell)
-    {
-        uint32_t secondaryHandWeaponId = modSystem.GetGameId(acEquipment.RightHandSpell);
-        spdlog::debug("Setting right hand spell: {:X}", secondaryHandWeaponId);
-        pEquipManager->EquipSpell(this, TESForm::GetById(secondaryHandWeaponId), 1);
-    }
+        equipHandSpell(acEquipment.RightHandSpell, 1, "right");
 
     if (acEquipment.Shout)
     {
         uint32_t shoutId = modSystem.GetGameId(acEquipment.Shout);
-        spdlog::debug("Setting shout: {:X}", shoutId);
-        pEquipManager->EquipShout(this, TESForm::GetById(shoutId));
+        TESForm* pShout = TESForm::GetById(shoutId);
+
+        // The voice slot holds either a shout or a power, which is a spell
+        if (Cast<TESShout>(pShout) || Cast<MagicItem>(pShout))
+        {
+            spdlog::debug("Setting shout: {:X}", shoutId);
+            pEquipManager->EquipShout(this, pShout);
+        }
+        else
+            spdlog::warn("Actor {:X}: skipped shout {:X}:{:X}, not found on this client (missing mod?)", formID, acEquipment.Shout.ModId, acEquipment.Shout.BaseId);
     }
 }
 

@@ -128,6 +128,11 @@ void CombatService::OnNotifyProjectileLaunch(const NotifyProjectileLaunch& acMes
 
     const uint32_t cProjectileBaseId = modSystem.GetGameId(acMessage.ProjectileBaseID);
     launchData.pProjectileBase = TESForm::GetById(cProjectileBaseId);
+    if (acMessage.ProjectileBaseID && !launchData.pProjectileBase)
+    {
+        spdlog::warn("Cannot launch projectile {:X}:{:X}, not found on this client (missing mod?)", acMessage.ProjectileBaseID.ModId, acMessage.ProjectileBaseID.BaseId);
+        return;
+    }
 
     const uint32_t cFromWeaponId = modSystem.GetGameId(acMessage.WeaponID);
     launchData.pFromWeapon = Cast<TESObjectWEAP>(TESForm::GetById(cFromWeaponId));
