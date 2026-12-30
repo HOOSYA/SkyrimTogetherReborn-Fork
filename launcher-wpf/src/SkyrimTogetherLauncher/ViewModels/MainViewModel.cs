@@ -378,8 +378,9 @@ public partial class MainViewModel : ObservableObject
 
         try
         {
-            _dependencyInstaller.InstallModArchive(dialog.FileName, GameRoot);
-            StatusMessage = "Address Library установлена.";
+            StatusMessage = _dependencyInstaller.InstallModArchive(dialog.FileName, GameRoot)
+                ? "Address Library установлена."
+                : "Установка отменена.";
         }
         catch (IOException ex)
         {
@@ -659,8 +660,9 @@ public partial class MainViewModel : ObservableObject
         {
             var downloadUrl = await _nexusClient.GetDownloadLinkAsync(SelectedMod.ModId, file.FileId, null, null, CancellationToken.None);
             await _dependencyInstaller.DownloadFileAsync(downloadUrl, tempFile, null, CancellationToken.None);
-            _dependencyInstaller.InstallModArchive(tempFile, GameRoot);
-            ModsStatus = $"Мод «{SelectedMod.Name}» установлен.";
+            ModsStatus = _dependencyInstaller.InstallModArchive(tempFile, GameRoot)
+                ? $"Мод «{SelectedMod.Name}» установлен."
+                : "Установка отменена.";
         }
         catch (NexusApiException ex)
         {
@@ -692,8 +694,9 @@ public partial class MainViewModel : ObservableObject
 
         try
         {
-            _dependencyInstaller.InstallModArchive(dialog.FileName, GameRoot);
-            ModsStatus = "Мод установлен из файла.";
+            ModsStatus = _dependencyInstaller.InstallModArchive(dialog.FileName, GameRoot)
+                ? "Мод установлен из файла."
+                : "Установка отменена.";
         }
         catch (IOException ex)
         {
@@ -810,8 +813,9 @@ public partial class MainViewModel : ObservableObject
         {
             var downloadUrl = await _nexusClient.GetDownloadLinkAsync(modId, fileId, key, expires, CancellationToken.None);
             await _dependencyInstaller.DownloadFileAsync(downloadUrl, tempFile, null, CancellationToken.None);
-            _dependencyInstaller.InstallModArchive(tempFile, GameRoot);
-            ModsStatus = $"Мод (id {modId}) установлен.";
+            ModsStatus = _dependencyInstaller.InstallModArchive(tempFile, GameRoot)
+                ? $"Мод (id {modId}) установлен."
+                : "Установка отменена.";
         }
         catch (NexusApiException ex)
         {
