@@ -67,11 +67,16 @@ void SharedProgressService::OnRequest(const PacketEvent<SharedProgressRequest>& 
     const SharedProgressRequest& cRequest = acPacket.Packet;
     const SharedProgressPayload& cPayload = cRequest.Payload;
 
-    if (!(GetFeatures() & cPayload.GetFeature()) || cPayload.Text.size() > kMaxTextLength)
+    PartyService::Party* pParty = m_world.GetPartyService().GetPlayerParty(pSender);
+    if (!pParty)
         return;
 
-    const PartyService::Party* pParty = m_world.GetPartyService().GetPlayerParty(pSender);
-    if (!pParty)
+    // Whoever asks may have loaded an older save: stages the party reached before can be reached, and are news, again.
+    // Members who have them ignore them.
+    if (cPayload.Kind == SharedProgressKind::Ask)
+        pParty->QuestStages.clear();
+
+    if (!(GetFeatures() & cPayload.GetFeature()) || cPayload.Text.size() > kMaxTextLength)
         return;
 
     NotifySharedProgress notify;

@@ -453,10 +453,15 @@ void SharedProgressService::Answer(uint32_t aPlayerId) noexcept
         Send(SharedProgressKind::Quests, quests, aPlayerId);
     }
 
-    SharedProgressRequest done;
-    done.TargetId = aPlayerId;
-    done.Payload.Kind = SharedProgressKind::Done;
-    m_transport.Send(done);
+    // While the leader waits for the party's progress too (both loaded a save), this isn't all of it yet: without Done
+    // they ask again. Other members do say so, or two players who wait for each other would never be done.
+    if (!m_receivesAll || !m_world.GetPartyService().IsLeader())
+    {
+        SharedProgressRequest done;
+        done.TargetId = aPlayerId;
+        done.Payload.Kind = SharedProgressKind::Done;
+        m_transport.Send(done);
+    }
 
     spdlog::info(
         "[SharedProgressService]: sent the party's progress to player {}: {} markers, {} ingredients, {} words, {} locks, {} quests", aPlayerId, m_markers.size(), m_effects.size(),
@@ -495,9 +500,10 @@ void SharedProgressService::OnUpdate(const UpdateEvent&) noexcept
     if (!m_hasBaseline)
         return;
 
-    if (m_asksLeft > 0 && cNow >= m_nextAsk && IsShared(kShareCatchUp))
+    if (m_asksLeft > 0 && cNow >= m_nextAsk)
     {
-        --m_asksLeft;
+        // Without catching up nobody answers, but the server still has to know that we may be at earlier quest stages
+        m_asksLeft = IsShared(kShareCatchUp) ? m_asksLeft - 1 : 0;
         m_nextAsk = cNow + kAskInterval;
         SharedProgressRequest request;
         request.Payload.Kind = SharedProgressKind::Ask;
