@@ -14,7 +14,7 @@ namespace SkyrimTogetherLauncher.ViewModels;
 
 public partial class MainViewModel : ObservableObject
 {
-    public const string CurrentVersion = "0.2.8";
+    public const string CurrentVersion = "0.3.0";
     private const string RepoOwnerSlashName = "HOOSYA/SkyrimTogetherReborn-Fork";
     private const string LauncherTagPrefix = "launcher-v";
     private const string StrTagPrefix = "skyrimx-v";
@@ -26,6 +26,12 @@ public partial class MainViewModel : ObservableObject
     private readonly SelfUpdater _selfUpdater = new();
     private readonly NexusApiClient _nexusClient = new();
     private readonly DispatcherTimer _pollTimer;
+
+    // Serializes all mod installs (Nexus "Mod Manager Download" clicks arrive as independent,
+    // unordered async calls - without this, two downloads finishing close together would extract
+    // into Data\ at the same time and stomp each other's ModsStatus updates, with one install's
+    // real failure silently masked by whichever task's status write happened last.
+    private readonly SemaphoreSlim _installSemaphore = new(1, 1);
 
     private ServerManager? _serverManager;
     private ReleaseInfo? _pendingRelease;
@@ -410,7 +416,7 @@ public partial class MainViewModel : ObservableObject
                 ? "Address Library установлена."
                 : "Установка отменена.";
         }
-        catch (IOException ex)
+        catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             StatusMessage = $"Не удалось установить Address Library: {ex.Message}";
         }
@@ -682,34 +688,43 @@ public partial class MainViewModel : ObservableObject
             return;
         }
 
-        ModsStatus = $"Скачиваю {file.Name}...";
+        // Captured up front - SelectedMod can change while this await is queued behind another
+        // install, and the message/manifest entry should still name the mod that was clicked.
+        var modId = SelectedMod.ModId;
+        var modName = SelectedMod.Name;
         var tempFile = Path.Combine(Path.GetTempPath(), $"nexus-mod-{Guid.NewGuid():N}-{file.FileName}");
+
+        if (_installSemaphore.CurrentCount == 0)
+            ModsStatus = $"«{modName}» встал в очередь — сейчас ставится другой мод...";
+        await _installSemaphore.WaitAsync();
         try
         {
-            var downloadUrl = await _nexusClient.GetDownloadLinkAsync(SelectedMod.ModId, file.FileId, null, null, CancellationToken.None);
+            ModsStatus = $"Скачиваю {file.Name}...";
+            var downloadUrl = await _nexusClient.GetDownloadLinkAsync(modId, file.FileId, null, null, CancellationToken.None);
             await _dependencyInstaller.DownloadFileAsync(downloadUrl, tempFile, null, CancellationToken.None);
-            ModsStatus = _dependencyInstaller.InstallModArchive(tempFile, GameRoot, SelectedMod.Name)
-                ? $"Мод «{SelectedMod.Name}» установлен."
+            ModsStatus = _dependencyInstaller.InstallModArchive(tempFile, GameRoot, modName)
+                ? $"Мод «{modName}» установлен."
                 : "Установка отменена.";
         }
         catch (NexusApiException ex)
         {
             ModsStatus = ex.Message;
         }
-        catch (Exception ex) when (ex is HttpRequestException or IOException)
+        catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            ModsStatus = $"Не удалось установить: {ex.Message}";
+            ModsStatus = $"Не удалось установить «{modName}»: {ex.Message}";
         }
         finally
         {
             if (File.Exists(tempFile))
                 File.Delete(tempFile);
             RefreshInstalledMods();
+            _installSemaphore.Release();
         }
     }
 
     [RelayCommand]
-    private void InstallModFromFile()
+    private async Task InstallModFromFileAsync()
     {
         if (string.IsNullOrWhiteSpace(GameRoot))
         {
@@ -721,19 +736,23 @@ public partial class MainViewModel : ObservableObject
         if (dialog.ShowDialog() != true)
             return;
 
+        if (_installSemaphore.CurrentCount == 0)
+            ModsStatus = "Встал в очередь — сейчас ставится другой мод...";
+        await _installSemaphore.WaitAsync();
         try
         {
             ModsStatus = _dependencyInstaller.InstallModArchive(dialog.FileName, GameRoot)
                 ? "Мод установлен из файла."
                 : "Установка отменена.";
         }
-        catch (IOException ex)
+        catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             ModsStatus = $"Не удалось установить: {ex.Message}";
         }
         finally
         {
             RefreshInstalledMods();
+            _installSemaphore.Release();
         }
     }
 
@@ -840,10 +859,14 @@ public partial class MainViewModel : ObservableObject
         }
 
         SelectedTab = 3;
-        ModsStatus = $"Скачиваю мод по ссылке с Nexus (id {modId})...";
         var tempFile = Path.Combine(Path.GetTempPath(), $"nexus-mod-{Guid.NewGuid():N}.archive");
+
+        if (_installSemaphore.CurrentCount == 0)
+            ModsStatus = $"Мод (id {modId}) встал в очередь — сейчас ставится другой...";
+        await _installSemaphore.WaitAsync();
         try
         {
+            ModsStatus = $"Скачиваю мод по ссылке с Nexus (id {modId})...";
             string modName;
             try
             {
@@ -864,15 +887,16 @@ public partial class MainViewModel : ObservableObject
         {
             ModsStatus = ex.Message;
         }
-        catch (Exception ex) when (ex is HttpRequestException or IOException)
+        catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            ModsStatus = $"Не удалось установить: {ex.Message}";
+            ModsStatus = $"Не удалось установить мод (id {modId}): {ex.Message}";
         }
         finally
         {
             if (File.Exists(tempFile))
                 File.Delete(tempFile);
             RefreshInstalledMods();
+            _installSemaphore.Release();
         }
     }
 }
