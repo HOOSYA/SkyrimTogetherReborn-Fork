@@ -146,7 +146,9 @@ bool ReviveService::TryReviveNearby() noexcept
 
 bool ReviveService::TryRevive(TESObjectREFR* apTarget) noexcept
 {
-    if (m_downedPlayers.empty() || !apTarget)
+    // Not while on the ground ourselves
+    PlayerCharacter* pPlayer = PlayerCharacter::Get();
+    if (m_downedPlayers.empty() || !apTarget || pPlayer->IsDead() || pPlayer->actorState.IsBleedingOut())
         return false;
 
     const uint32_t cPlayerId = PlayerIdOf(apTarget);
@@ -384,6 +386,8 @@ void ReviveService::OnUpdate(const UpdateEvent&) noexcept
 
     // Remind a teammate standing next to a downed player how to get them up.
     PlayerCharacter* pPlayer = PlayerCharacter::Get();
+    if (pPlayer->IsDead() || pPlayer->actorState.IsBleedingOut())
+        return;
     auto view = m_world.view<FormIdComponent, PlayerComponent>();
     for (auto entity : view)
     {
