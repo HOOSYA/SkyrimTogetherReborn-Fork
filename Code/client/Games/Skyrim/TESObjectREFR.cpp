@@ -391,6 +391,13 @@ void TESObjectREFR::Enable() const noexcept
 // Skyrim: MoveTo() can fail, causing the object to be deleted
 void TESObjectREFR::MoveTo(TESObjectCELL* apCell, const NiPoint3& acPosition) const noexcept
 {
+    // The player's cell, usually: there is none at the main menu or while a save loads
+    if (!apCell)
+    {
+        spdlog::warn("Can't move {:X}, there is no cell to move it to", formID);
+        return;
+    }
+
     ScopedReferencesOverride recursionGuard;
 
     TP_THIS_FUNCTION(TInternalMoveTo, bool, const TESObjectREFR, uint32_t*&, TESObjectCELL*, TESWorldSpace*, const NiPoint3&, const NiPoint3&);
