@@ -46,6 +46,26 @@ constexpr auto kScanInterval = std::chrono::seconds(2);
 constexpr auto kSettleTime = std::chrono::seconds(6);
 // A building tool this close to a house's site marker (game units) belongs to that house. The plots are far apart.
 constexpr float kPlotRadius = 6000.f;
+
+// BGSSaveLoadGame: collects everything that goes into a save. The file itself is written later.
+TP_THIS_FUNCTION(TSaveGame, void, void, void* apSaveData);
+TSaveGame* RealSaveGame = nullptr;
+
+void TP_MAKE_THISCALL(HookSaveGame, void, void* apSaveData)
+{
+    auto& hearthfire = World::Get().ctx().at<HearthfireService>();
+    hearthfire.SetSaving(true);
+    TiltedPhoques::ThisCall(RealSaveGame, apThis, apSaveData);
+    hearthfire.SetSaving(false);
+}
+
+TiltedPhoques::Initializer s_saveHook(
+    []()
+    {
+        POINTER_SKYRIMSE(TSaveGame, saveGame, 35599);
+        RealSaveGame = saveGame.Get();
+        TP_HOOK(&RealSaveGame, HookSaveGame);
+    });
 } // namespace
 
 HearthfireService::HearthfireService(World& aWorld, entt::dispatcher& aDispatcher, TransportService& aTransport) noexcept
@@ -56,6 +76,51 @@ HearthfireService::HearthfireService(World& aWorld, entt::dispatcher& aDispatche
     m_connectedConnection = aDispatcher.sink<ConnectedEvent>().connect<&HearthfireService::OnConnected>(this);
     m_disconnectedConnection = aDispatcher.sink<DisconnectedEvent>().connect<&HearthfireService::OnDisconnected>(this);
     m_notifyConnection = aDispatcher.sink<NotifyHearthfire>().connect<&HearthfireService::OnNotify>(this);
+
+    EventDispatcherManager::Get()->loadGameEvent.RegisterSink(this);
+}
+
+HearthfireService::~HearthfireService() noexcept
+{
+    EventDispatcherManager::Get()->loadGameEvent.UnRegisterSink(this);
+}
+
+BSTEventResult HearthfireService::OnEvent(const TESLoadGameEvent*, const EventDispatcher<TESLoadGameEvent>*)
+{
+    m_saveLoaded = true;
+    return BSTEventResult::kOk;
+}
+
+void HearthfireService::SetSaving(bool aSaving) noexcept
+{
+    const auto cFlip = [](uint32_t aFormId)
+    {
+        if (TESForm* pForm = TESForm::GetById(aFormId))
+            pForm->flags ^= TESForm::DISABLED;
+    };
+
+    if (aSaving)
+    {
+        // Held until the save is done: nothing is switched meanwhile
+        m_changedLock.lock();
+        for (const House& cHouse : m_houses)
+        {
+            for (const auto& [formId, wasDisabled] : cHouse.Changed)
+            {
+                const TESForm* pForm = TESForm::GetById(formId);
+                if (pForm && pForm->IsDisabled() != wasDisabled)
+                    m_flipped.push_back(formId);
+            }
+        }
+        std::for_each(m_flipped.begin(), m_flipped.end(), cFlip);
+        if (!m_flipped.empty())
+            spdlog::info("[HearthfireService]: saving without the {} piece(s) of someone else's house", m_flipped.size());
+        return;
+    }
+
+    std::for_each(m_flipped.begin(), m_flipped.end(), cFlip);
+    m_flipped.clear();
+    m_changedLock.unlock();
 }
 
 bool HearthfireService::Resolve() noexcept
@@ -77,6 +142,18 @@ bool HearthfireService::Resolve() noexcept
 
 void HearthfireService::OnUpdate(const UpdateEvent&) noexcept
 {
+    // A loaded save has every piece as this game has it: nothing to put back
+    if (m_saveLoaded.exchange(false))
+    {
+        std::scoped_lock _(m_changedLock);
+        for (House& house : m_houses)
+        {
+            house.Changed.clear();
+            house.SiteSettles = {};
+        }
+        m_nextScan = {};
+    }
+
     if (!m_transport.IsOnline() || !Resolve())
         return;
     PlayerCharacter* pPlayer = PlayerCharacter::Get();
@@ -242,6 +319,7 @@ Vector<uint32_t> HearthfireService::ReadBuilt(uint8_t aHouse) const noexcept
 
 void HearthfireService::Show(uint8_t aHouse) noexcept
 {
+    std::scoped_lock _(m_changedLock);
     House& house = m_houses[aHouse];
     uint32_t switched = 0;
     for (uint32_t id : kHouses[aHouse].Refs)
@@ -266,6 +344,7 @@ void HearthfireService::Show(uint8_t aHouse) noexcept
 
 void HearthfireService::Restore(uint8_t aHouse, bool aKeepSite) noexcept
 {
+    std::scoped_lock _(m_changedLock);
     House& house = m_houses[aHouse];
     if (house.Changed.empty() || !m_pMod)
         return;

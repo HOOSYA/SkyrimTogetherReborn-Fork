@@ -1,5 +1,8 @@
 #pragma once
 
+#include <Events/EventDispatcher.h>
+#include <Games/Events.h>
+
 #include <Structs/HearthfireTypes.h>
 
 struct World;
@@ -20,20 +23,24 @@ struct TESObjectREFR;
  * Owners (their game shows the land as bought: the house's site marker is on, or they carry the deed) send which
  * pieces are on whenever that changes. The server sends everyone the house of its first owner. A player who doesn't
  * own that house sees it: we switch their game's pieces on and off to match, and remember how they were so they go
- * back when we disconnect or the owner gives the house up. Nothing of it is meant to end up in a save. A house the
+ * back when we disconnect or the owner gives the house up. While the game writes a save, they are as they were (see
+ * SetSaving): in it, the land would be bought and the house this player's own. A house the
  * local player owns too stays theirs. Another player's drafting table and workbenches can't be used.
  */
-struct HearthfireService
+struct HearthfireService final : BSTEventSink<TESLoadGameEvent>
 {
     static constexpr uint8_t kHouseCount = 3;
 
     HearthfireService(World& aWorld, entt::dispatcher& aDispatcher, TransportService& aTransport) noexcept;
-    ~HearthfireService() noexcept = default;
+    ~HearthfireService() noexcept;
 
     TP_NOCOPYMOVE(HearthfireService);
 
     // From the activate hook: true (and a message) when this is a building tool of a house we only show.
     [[nodiscard]] bool BlockActivation(TESObjectREFR* apRef) noexcept;
+
+    // From the save hook, before and after the game collects what goes into a save.
+    void SetSaving(bool aSaving) noexcept;
 
 private:
     struct House
@@ -51,6 +58,7 @@ private:
     };
 
     void OnUpdate(const UpdateEvent&) noexcept;
+    BSTEventResult OnEvent(const TESLoadGameEvent*, const EventDispatcher<TESLoadGameEvent>*) override;
     void OnConnected(const ConnectedEvent&) noexcept;
     void OnDisconnected(const DisconnectedEvent&) noexcept;
     void OnNotify(const NotifyHearthfire& acMessage) noexcept;
@@ -69,6 +77,9 @@ private:
     const struct Mod* m_pMod{};      // HearthFires.esm, null until found
     bool m_missing{};                // HearthFires.esm isn't loaded
     bool m_helloSent{};
+    std::atomic<bool> m_saveLoaded{};
+    std::mutex m_changedLock; // House::Changed, the game may save on another thread
+    Vector<uint32_t> m_flipped{}; // pieces whose flag we turned around for the save being written
     House m_houses[kHouseCount];
     std::chrono::steady_clock::time_point m_nextScan{};
 
