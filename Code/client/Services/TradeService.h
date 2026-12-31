@@ -54,6 +54,7 @@ private:
     bool m_openedOverlay{};
     uint32_t m_revision{}; // of the offers, as last heard from the server
     std::chrono::steady_clock::time_point m_partnerOfferTime{};
+    Inventory m_given{}; // taken out for the hand-over, until the trade closes
     Vector<Inventory::Entry> m_tradable;
     Vector<int32_t> m_offerCounts; // parallel to m_tradable
 

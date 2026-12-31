@@ -263,6 +263,7 @@ void TradeService::OnNotifyTrade(const NotifyTrade& acMessage) noexcept
         m_handingOver = false;
         m_revision = 0;
         m_partnerOfferTime = {};
+        m_given = {};
         RefreshTradableItems();
 
         auto pArguments = CefListValue::Create();
@@ -296,12 +297,16 @@ void TradeService::OnNotifyTrade(const NotifyTrade& acMessage) noexcept
         Execute("tradeHandingOver");
 
         TradeRequest request;
-        request.Action = RemoveOffer(acMessage.Items) ? TradeAction::OfferRemoved : TradeAction::RemoveFailed;
+        const bool cRemoved = RemoveOffer(acMessage.Items);
+        if (cRemoved)
+            m_given = acMessage.Items;
+        request.Action = cRemoved ? TradeAction::OfferRemoved : TradeAction::RemoveFailed;
         m_transport.Send(request);
         break;
     }
     case TradeEvent::Receive:
         spdlog::info("[TradeService]: receiving {} item stacks{}", acMessage.Items.Entries.size(), acMessage.Reason == TradeCloseReason::Failed ? " (returned)" : "");
+        m_given = {};
         Receive(acMessage.Items);
         break;
     case TradeEvent::Closed:
@@ -329,6 +334,13 @@ void TradeService::OnDisconnected(const DisconnectedEvent&) noexcept
 {
     if (!m_partnerId)
         return;
+
+    // Our offer was already out of the inventory, but the trade never closed: nothing came for it
+    if (!m_given.Entries.empty())
+    {
+        spdlog::info("[TradeService]: connection lost during the hand-over, taking back {} item stacks", m_given.Entries.size());
+        Receive(m_given);
+    }
 
     const bool cCloseOverlay = m_openedOverlay;
     Reset();
@@ -535,6 +547,7 @@ void TradeService::Reset() noexcept
     m_partnerId = 0;
     m_handingOver = false;
     m_openedOverlay = false;
+    m_given = {};
     m_tradable.clear();
     m_offerCounts.clear();
 }
