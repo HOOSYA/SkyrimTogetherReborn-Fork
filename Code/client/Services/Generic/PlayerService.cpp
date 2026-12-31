@@ -75,6 +75,13 @@ void PlayerService::OnDisconnected(const DisconnectedEvent& acEvent) noexcept
     PlayerCharacter::Get()->SetDifficulty(m_previousDifficulty);
     m_serverDifficulty = m_previousDifficulty = 6;
 
+    // Nothing below runs once the death system is off: end a respawn that was under way
+    if ((m_downed && m_fadeStarted) || m_knockdownStart)
+        FadeOutGame(false, true, 0.5f, true, 0.5f);
+    if (m_godmodeStart)
+        PlayerCharacter::SetGodMode(false);
+    m_downed = m_fadeStarted = m_reviving = m_reviveMoved = m_knockdownStart = m_godmodeStart = false;
+
     ToggleDeathSystem(false);
 
     TESGlobal* pKillMove = Cast<TESGlobal>(TESForm::GetById(0x100F19));

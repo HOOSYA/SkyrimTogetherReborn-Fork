@@ -415,6 +415,11 @@ void ReviveService::OnDisconnected(const DisconnectedEvent&) noexcept
     m_nextHint.clear();
     m_standingUp.clear();
     m_goingDown.clear();
+
+    // The countdown, if we were down
+    auto pArguments = CefListValue::Create();
+    pArguments->SetString(0, "");
+    ExecuteUi("reviveUp", pArguments);
 }
 
 void ReviveService::OnServerSettings(const ServerSettings& acSettings) noexcept
