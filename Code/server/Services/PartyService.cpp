@@ -191,7 +191,6 @@ void PartyService::OnPartyKick(const PacketEvent<PartyKickRequest>& acPacket) no
         {
             spdlog::debug("[PartyService]: Kicking player {} from party", pKick->GetId());
             RemovePlayerFromParty(pKick);
-            BroadcastPlayerList(pKick);
         }
     }
 }
