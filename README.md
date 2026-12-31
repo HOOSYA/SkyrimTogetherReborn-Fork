@@ -4,7 +4,7 @@ An unofficial add-on for [Skyrim Together Reborn](https://github.com/tiltedphoqu
 with extra co-op features. All credit for Skyrim Together goes to the Tilted Phoques team; this repository only adds
 the changes below on top of their `dev` branch, under the same GPL-3.0 license.
 
-**Latest: [v1.4.6](https://github.com/IAREBENCH6969/skyrim-together-but-better/releases/tag/v1.4.6-addon)**, a small add-on that
+**Latest: [v1.5](https://github.com/IAREBENCH6969/skyrim-together-but-better/releases/tag/v1.5-addon)**, a small add-on that
 installs beside the official Skyrim Together Reborn files and replaces none of them.
 
 ## Features
@@ -67,7 +67,7 @@ players can't join add-on servers.
 
 ## Download and install
 
-Download `SkyrimTogetherButBetter-v1.4.6-addon.zip` from the
+Download `SkyrimTogetherButBetter-v1.5-addon.zip` from the
 [Releases](https://github.com/IAREBENCH6969/skyrim-together-but-better/releases) page. Full steps for Mod Organizer 2,
 Vortex and manual installs are in the README inside the zip. In short:
 
@@ -82,7 +82,7 @@ Vortex and manual installs are in the README inside the zip. In short:
 
 ## Changelog
 
-- **v1.5** (add-on, not on the Releases page yet): shared party progress, crash and freeze fixes.
+- **v1.5** (add-on): shared party progress, crash and freeze fixes.
   - What one party member finds or learns, the whole party gets: quests, keys, map discoveries, picked locks,
     ingredient effects and words of power. Players who join or load a save catch up. This changes their save, so keep a
     backup. The host can turn off each part under `[SharedProgress]` in the server's settings file.
