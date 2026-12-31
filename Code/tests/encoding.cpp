@@ -809,6 +809,7 @@ TEST_CASE("Trade messages", "[encoding.packets]")
         sendMessage.Action = TradeAction::UpdateOffer;
         sendMessage.PlayerId = 7;
         sendMessage.Ready = true;
+        sendMessage.Revision = 300;
         sendMessage.Offer.Entries.push_back(gold);
         sendMessage.Offer.Entries.push_back(potion);
 
@@ -833,6 +834,7 @@ TEST_CASE("Trade messages", "[encoding.packets]")
         sendMessage.Reason = TradeCloseReason::Failed;
         sendMessage.SelfReady = true;
         sendMessage.PartnerReady = false;
+        sendMessage.Revision = 300;
         sendMessage.Items.Entries.push_back(gold);
 
         Buffer::Writer writer(&buff);
