@@ -77,6 +77,8 @@ constexpr uint32_t kVampireLordBeastRace = 0x283A; // RACE DLC1VampireBeastRace
 constexpr float kReach = 300.f;
 
 constexpr auto kCheckInterval = 2s;
+// Bitten by a Vampire Lord, then this many checks (about a minute) without the disease and not turned: cured.
+constexpr uint32_t kChecksUntilCured = 30;
 // The receiver reacts a moment after the giver starts; looping idles are ended after a few seconds.
 constexpr auto kReactionDelay = 700ms;
 constexpr auto kLoopingIdleLength = 4s;
@@ -217,6 +219,13 @@ BloodlineService::BloodlineService(World& aWorld, entt::dispatcher& aDispatcher,
     m_updateConnection = aDispatcher.sink<UpdateEvent>().connect<&BloodlineService::OnUpdate>(this);
     m_disconnectedConnection = aDispatcher.sink<DisconnectedEvent>().connect<&BloodlineService::OnDisconnected>(this);
     m_notifyConnection = aDispatcher.sink<NotifyBloodline>().connect<&BloodlineService::OnNotifyBloodline>(this);
+
+    EventDispatcherManager::Get()->loadGameEvent.RegisterSink(this);
+}
+
+BloodlineService::~BloodlineService() noexcept
+{
+    EventDispatcherManager::Get()->loadGameEvent.UnRegisterSink(this);
 }
 
 Bloodline BloodlineService::GetBloodline(uint32_t aPlayerId) const noexcept
@@ -279,6 +288,8 @@ void BloodlineService::OnUpdate(const UpdateEvent&) noexcept
 
     const Bloodline cDetected = DetectLocalBloodline();
 
+    CheckLordBloodline(cDetected);
+
     // Sanguinare Vampiris from a Vampire Lord's bite has run its course: now the Lord's power.
     if (m_lordBloodlinePending && cDetected == Bloodline::Vampire)
     {
@@ -290,9 +301,6 @@ void BloodlineService::OnUpdate(const UpdateEvent&) noexcept
         }
         return;
     }
-    if (cDetected == Bloodline::Werewolf || cDetected == Bloodline::VampireLord)
-        m_lordBloodlinePending = false;
-
     if (cDetected == m_localBloodline && m_reported && cNow < m_nextReport)
         return;
 
@@ -312,6 +320,33 @@ void BloodlineService::OnUpdate(const UpdateEvent&) noexcept
         auto pArguments = CefListValue::Create();
         pArguments->SetInt(0, static_cast<int>(cDetected));
         Execute("bloodlineSelf", pArguments);
+    }
+}
+
+BSTEventResult BloodlineService::OnEvent(const TESLoadGameEvent*, const EventDispatcher<TESLoadGameEvent>*)
+{
+    m_saveLoaded = true;
+    return BSTEventResult::kOk;
+}
+
+void BloodlineService::CheckLordBloodline(Bloodline aDetected) noexcept
+{
+    const bool cSaveLoaded = m_saveLoaded.exchange(false);
+    if (!m_lordBloodlinePending)
+        return;
+
+    if (HasSpell(PlayerCharacter::Get(), TESForm::GetById(kSanguinareVampiris)))
+        m_checksWithoutDisease = 0;
+    else
+        ++m_checksWithoutDisease;
+
+    // Without the disease the player is cured, or about to turn: the game takes it away just before the race changes.
+    // In a save that was just loaded, it can only mean the bite never happened there.
+    const bool cCured = aDetected == Bloodline::None && m_checksWithoutDisease >= kChecksUntilCured;
+    if (aDetected == Bloodline::Werewolf || aDetected == Bloodline::VampireLord || cCured || (cSaveLoaded && m_checksWithoutDisease > 0))
+    {
+        spdlog::info("[BloodlineService]: the Vampire Lord's bite is gone, no power to come");
+        m_lordBloodlinePending = false;
     }
 }
 
@@ -501,6 +536,7 @@ void BloodlineService::ApplyGift(uint32_t aGiverId, BloodGift aGift) noexcept
             if (applied)
             {
                 m_lordBloodlinePending = true;
+                m_checksWithoutDisease = 0;
                 Hud(fmt::format("{}, a Vampire Lord, bit you. You have contracted Sanguinare Vampiris; once you turn, the Lord's power is yours.", cName));
             }
         }

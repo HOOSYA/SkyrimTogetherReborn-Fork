@@ -1,5 +1,8 @@
 #pragma once
 
+#include <Events/EventDispatcher.h>
+#include <Games/Events.h>
+
 #include <Structs/BloodlineTypes.h>
 
 struct World;
@@ -21,10 +24,10 @@ struct Actor;
  *   gets the power once they've turned (if it happens in this session);
  * - a werewolf's blood: Beast Form.
  */
-struct BloodlineService
+struct BloodlineService final : BSTEventSink<TESLoadGameEvent>
 {
     BloodlineService(World& aWorld, entt::dispatcher& aDispatcher, TransportService& aTransport) noexcept;
-    ~BloodlineService() noexcept = default;
+    ~BloodlineService() noexcept;
 
     TP_NOCOPYMOVE(BloodlineService);
 
@@ -44,6 +47,9 @@ struct BloodlineService
 
 private:
     void OnUpdate(const UpdateEvent&) noexcept;
+    BSTEventResult OnEvent(const TESLoadGameEvent*, const EventDispatcher<TESLoadGameEvent>*) override;
+    // Whether the Vampire Lord's bite still runs its course, given what we are now.
+    void CheckLordBloodline(Bloodline aDetected) noexcept;
     void OnDisconnected(const DisconnectedEvent&) noexcept;
     void OnNotifyBloodline(const NotifyBloodline& acMessage) noexcept;
 
@@ -68,6 +74,9 @@ private:
     std::chrono::steady_clock::time_point m_nextReport{};
     // A Vampire Lord bit us before we were a vampire: once Sanguinare Vampiris has turned us, we get the power.
     bool m_lordBloodlinePending{};
+    // Checks in a row without Sanguinare Vampiris: cured, unless the turn follows.
+    uint32_t m_checksWithoutDisease{};
+    std::atomic<bool> m_saveLoaded{};
     TiltedPhoques::Map<uint32_t, Bloodline> m_players;
     // Who asked us, and for what (an Accept from the overlay is checked against it).
     TiltedPhoques::Map<uint32_t, BloodGift> m_askedBy;
