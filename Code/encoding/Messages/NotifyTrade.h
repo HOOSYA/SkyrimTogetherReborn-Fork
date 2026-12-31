@@ -22,7 +22,7 @@ struct NotifyTrade final : ServerMessage
     bool operator==(const NotifyTrade& acRhs) const noexcept
     {
         return GetOpcode() == acRhs.GetOpcode() && Event == acRhs.Event && PartnerId == acRhs.PartnerId && Reason == acRhs.Reason && SelfReady == acRhs.SelfReady &&
-               PartnerReady == acRhs.PartnerReady && Items == acRhs.Items;
+               PartnerReady == acRhs.PartnerReady && Items == acRhs.Items && Revision == acRhs.Revision;
     }
 
     TradeEvent Event{};
@@ -31,4 +31,6 @@ struct NotifyTrade final : ServerMessage
     bool SelfReady{};
     bool PartnerReady{};
     Inventory Items{};
+    // State: counts the changes to either offer.
+    uint32_t Revision{};
 };

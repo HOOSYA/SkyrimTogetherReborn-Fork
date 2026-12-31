@@ -7,6 +7,7 @@ void TradeRequest::SerializeRaw(TiltedPhoques::Buffer::Writer& aWriter) const no
     Serialization::WriteVarInt(aWriter, PlayerId);
     Serialization::WriteBool(aWriter, Ready);
     Offer.Serialize(aWriter);
+    Serialization::WriteVarInt(aWriter, Revision);
 }
 
 void TradeRequest::DeserializeRaw(TiltedPhoques::Buffer::Reader& aReader) noexcept
@@ -19,4 +20,5 @@ void TradeRequest::DeserializeRaw(TiltedPhoques::Buffer::Reader& aReader) noexce
     PlayerId = Serialization::ReadVarInt(aReader) & 0xFFFFFFFF;
     Ready = Serialization::ReadBool(aReader);
     Offer.Deserialize(aReader);
+    Revision = Serialization::ReadVarInt(aReader) & 0xFFFFFFFF;
 }

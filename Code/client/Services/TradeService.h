@@ -52,6 +52,8 @@ private:
     uint32_t m_partnerId{};
     bool m_handingOver{};
     bool m_openedOverlay{};
+    uint32_t m_revision{}; // of the offers, as last heard from the server
+    std::chrono::steady_clock::time_point m_partnerOfferTime{};
     Vector<Inventory::Entry> m_tradable;
     Vector<int32_t> m_offerCounts; // parallel to m_tradable
 

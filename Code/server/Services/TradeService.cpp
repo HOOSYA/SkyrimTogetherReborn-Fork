@@ -90,7 +90,7 @@ void TradeService::OnTradeRequest(const PacketEvent<TradeRequest>& acPacket) noe
     case TradeAction::Decline: Decline(pPlayer, message.PlayerId); break;
     case TradeAction::Cancel: Cancel(cId); break;
     case TradeAction::UpdateOffer: UpdateOffer(cId, message.Offer); break;
-    case TradeAction::SetReady: SetReady(cId, message.Ready); break;
+    case TradeAction::SetReady: SetReady(cId, message.Ready, message.Revision); break;
     case TradeAction::OfferRemoved: ReportHandOver(cId, true); break;
     case TradeAction::RemoveFailed: ReportHandOver(cId, false); break;
     default: spdlog::warn("[TradeService]: unknown action {} from {}", static_cast<int>(message.Action), cId); break;
@@ -204,6 +204,7 @@ void TradeService::UpdateOffer(uint32_t aPlayerId, const Inventory& acOffer) noe
     self.Offer = std::move(offer);
 
     // Any change to either offer means both players have to look again.
+    ++pTrade->Revision;
     self.Ready = false;
     partner.Ready = false;
 
@@ -211,12 +212,16 @@ void TradeService::UpdateOffer(uint32_t aPlayerId, const Inventory& acOffer) noe
     SendState(*pTrade);
 }
 
-void TradeService::SetReady(uint32_t aPlayerId, bool aReady) noexcept
+void TradeService::SetReady(uint32_t aPlayerId, bool aReady, uint32_t aRevision) noexcept
 {
     size_t side = 0;
     size_t index = 0;
     Trade* pTrade = Find(aPlayerId, &side, &index);
     if (!pTrade || pTrade->HandingOver)
+        return;
+
+    // An offer changed while this was on its way: they agreed to something else.
+    if (aReady && aRevision != pTrade->Revision)
         return;
 
     // Nothing on either side: there is nothing to accept.
@@ -330,6 +335,7 @@ void TradeService::SendState(const Trade& acTrade) const noexcept
         notify.PartnerId = acTrade.Sides[1 - i].PlayerId;
         notify.SelfReady = acTrade.Sides[i].Ready;
         notify.PartnerReady = acTrade.Sides[1 - i].Ready;
+        notify.Revision = acTrade.Revision;
         pPlayer->Send(notify);
     }
 }

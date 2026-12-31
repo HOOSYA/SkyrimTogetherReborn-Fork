@@ -9,6 +9,7 @@ void NotifyTrade::SerializeRaw(TiltedPhoques::Buffer::Writer& aWriter) const noe
     Serialization::WriteBool(aWriter, SelfReady);
     Serialization::WriteBool(aWriter, PartnerReady);
     Items.Serialize(aWriter);
+    Serialization::WriteVarInt(aWriter, Revision);
 }
 
 void NotifyTrade::DeserializeRaw(TiltedPhoques::Buffer::Reader& aReader) noexcept
@@ -25,4 +26,5 @@ void NotifyTrade::DeserializeRaw(TiltedPhoques::Buffer::Reader& aReader) noexcep
     SelfReady = Serialization::ReadBool(aReader);
     PartnerReady = Serialization::ReadBool(aReader);
     Items.Deserialize(aReader);
+    Revision = Serialization::ReadVarInt(aReader) & 0xFFFFFFFF;
 }

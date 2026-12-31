@@ -42,6 +42,7 @@ private:
     {
         Side Sides[2]{};
         bool HandingOver{};
+        uint32_t Revision{}; // counts the changes to either offer
     };
 
     struct Invitation
@@ -59,7 +60,7 @@ private:
     void Decline(Player* apInvitee, uint32_t aInviterId) noexcept;
     void Cancel(uint32_t aPlayerId) noexcept;
     void UpdateOffer(uint32_t aPlayerId, const Inventory& acOffer) noexcept;
-    void SetReady(uint32_t aPlayerId, bool aReady) noexcept;
+    void SetReady(uint32_t aPlayerId, bool aReady, uint32_t aRevision) noexcept;
     void ReportHandOver(uint32_t aPlayerId, bool aRemoved) noexcept;
     void FinishHandOver(size_t aTradeIndex) noexcept;
 

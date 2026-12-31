@@ -21,6 +21,9 @@
 
 namespace
 {
+// Agreeing this soon after the partner changed their offer doesn't count.
+constexpr auto kLookTime = std::chrono::milliseconds(500);
+
 // Form types that are inventory items a player can hand over.
 bool IsTradableType(FormType aType) noexcept
 {
@@ -230,9 +233,14 @@ void TradeService::SetReady(bool aReady) noexcept
     if (!m_partnerId || m_handingOver)
         return;
 
+    // The partner's offer changed under the player's finger: let them see it first
+    if (aReady && std::chrono::steady_clock::now() < m_partnerOfferTime + kLookTime)
+        return;
+
     TradeRequest request;
     request.Action = TradeAction::SetReady;
     request.Ready = aReady;
+    request.Revision = m_revision;
     m_transport.Send(request);
 }
 
@@ -253,6 +261,8 @@ void TradeService::OnNotifyTrade(const NotifyTrade& acMessage) noexcept
         spdlog::info("[TradeService]: trade with player {} opened", acMessage.PartnerId);
         m_partnerId = acMessage.PartnerId;
         m_handingOver = false;
+        m_revision = 0;
+        m_partnerOfferTime = {};
         RefreshTradableItems();
 
         auto pArguments = CefListValue::Create();
@@ -265,6 +275,7 @@ void TradeService::OnNotifyTrade(const NotifyTrade& acMessage) noexcept
     }
     case TradeEvent::PartnerOffer:
     {
+        m_partnerOfferTime = std::chrono::steady_clock::now();
         auto pArguments = CefListValue::Create();
         pArguments->SetString(0, DescribeItems(acMessage.Items.Entries).c_str());
         Execute("tradePartnerOffer", pArguments);
@@ -272,6 +283,7 @@ void TradeService::OnNotifyTrade(const NotifyTrade& acMessage) noexcept
     }
     case TradeEvent::State:
     {
+        m_revision = acMessage.Revision;
         auto pArguments = CefListValue::Create();
         pArguments->SetBool(0, acMessage.SelfReady);
         pArguments->SetBool(1, acMessage.PartnerReady);

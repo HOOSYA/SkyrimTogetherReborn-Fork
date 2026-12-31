@@ -21,11 +21,13 @@ struct TradeRequest final : ClientMessage
 
     bool operator==(const TradeRequest& acRhs) const noexcept
     {
-        return GetOpcode() == acRhs.GetOpcode() && Action == acRhs.Action && PlayerId == acRhs.PlayerId && Ready == acRhs.Ready && Offer == acRhs.Offer;
+        return GetOpcode() == acRhs.GetOpcode() && Action == acRhs.Action && PlayerId == acRhs.PlayerId && Ready == acRhs.Ready && Offer == acRhs.Offer && Revision == acRhs.Revision;
     }
 
     TradeAction Action{};
     uint32_t PlayerId{};
     bool Ready{};
     Inventory Offer{};
+    // SetReady: the state of the offers the player agrees to (NotifyTrade::Revision).
+    uint32_t Revision{};
 };
