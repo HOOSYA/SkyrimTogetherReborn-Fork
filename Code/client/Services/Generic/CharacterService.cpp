@@ -592,8 +592,6 @@ void CharacterService::OnCharacterSpawn(const CharacterSpawnRequest& acMessage) 
     {
         TESNPC* pNpc = nullptr;
 
-        entity = m_world.create();
-
         if (acMessage.BaseId != GameId{})
         {
             // Prefer the owner's resolved leveled pick over the lossy template base
@@ -609,11 +607,13 @@ void CharacterService::OnCharacterSpawn(const CharacterSpawnRequest& acMessage) 
                 return;
             }
 
+            entity = m_world.create();
             pNpc->Deserialize(acMessage.AppearanceBuffer, acMessage.ChangeFlags);
         }
         else
         {
             // Players and npcs with temporary ref ids and base ids (usually random events)
+            entity = m_world.create();
             pNpc = TESNPC::Create(acMessage.AppearanceBuffer, acMessage.ChangeFlags);
             FaceGenSystem::Setup(m_world, *entity, acMessage.FaceTints);
         }
