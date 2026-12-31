@@ -114,6 +114,12 @@ void SkyBuildService::OnRequest(const PacketEvent<SkyBuildRequest>& acPacket) no
             spdlog::warn("[SkyBuildService]: player {} sent an object of another world or without forms", cId);
             return;
         }
+        // Pack id and item id. Save() counts on it: anything longer could cut the world file short
+        if (cObject.Identity.size() != 32)
+        {
+            spdlog::warn("[SkyBuildService]: player {} sent an object with a bad identity", cId);
+            return;
+        }
         if (!m_objects.contains(cObject.TagId) && m_objects.size() >= kMaxObjects)
             return;
         m_objects[cObject.TagId] = cObject;
