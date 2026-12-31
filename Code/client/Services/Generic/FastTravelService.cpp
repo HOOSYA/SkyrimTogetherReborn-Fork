@@ -162,6 +162,14 @@ void FastTravelService::OnUpdate(const UpdateEvent&) noexcept
         return;
     }
 
+    // They left the party or the server: there is nobody to join any more
+    const auto& cMembers = m_world.GetPartyService().GetPartyMembers();
+    if (std::find(cMembers.begin(), cMembers.end(), m_pending.PlayerId) == cMembers.end())
+    {
+        Close("left");
+        return;
+    }
+
     if (cNow >= m_pending.Expiry)
     {
         Hud(fmt::format("The offer to join {} expired", m_pending.Name.c_str()));
