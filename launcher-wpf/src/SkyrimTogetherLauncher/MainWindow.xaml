@@ -3,6 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         xmlns:vm="clr-namespace:SkyrimTogetherLauncher.ViewModels"
+        xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
         Title="SkyrimX Coop"
         Icon="Assets/app.ico"
         Width="1100" Height="700"
@@ -199,6 +200,12 @@
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="&#xE700;" Style="{StaticResource NavIcon}" />
                                 <TextBlock Text="МОДЫ" Style="{StaticResource NavLabel}" />
+                            </StackPanel>
+                        </ListBoxItem>
+                        <ListBoxItem>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE774;" Style="{StaticResource NavIcon}" />
+                                <TextBlock Text="NEXUS" Style="{StaticResource NavLabel}" />
                             </StackPanel>
                         </ListBoxItem>
                     </ListBox>
@@ -537,6 +544,36 @@
                                 </StackPanel>
                             </Border>
                         </Grid>
+                    </Grid>
+
+                    <!-- Nexus: embedded browser pre-filtered to Skyrim SE mods, so clicking the
+                         green "Mod Manager Download" button never has to leave the launcher. -->
+                    <Grid Margin="36,28,36,32" Visibility="{Binding SelectedTab, Converter={StaticResource IntEqualsToVisibility}, ConverterParameter=4}">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,10">
+                            <Button Content="← Назад" Style="{StaticResource GoldButton}" Padding="12,4" Click="OnNexusBackClick" />
+                            <Button Content="Вперёд →" Style="{StaticResource GoldButton}" Padding="12,4" Margin="8,0,0,0" Click="OnNexusForwardClick" />
+                            <Button Content="Обновить" Style="{StaticResource GoldButton}" Padding="12,4" Margin="8,0,0,0" Click="OnNexusReloadClick" />
+                            <Button Content="Моды Skyrim SE на Nexus" Style="{StaticResource GoldButton}" Padding="12,4" Margin="8,0,0,0" Click="OnNexusHomeClick" />
+                        </StackPanel>
+
+                        <Border Grid.Row="1" Style="{StaticResource Panel}" Padding="0">
+                            <Grid>
+                                <wv2:WebView2 x:Name="NexusBrowser" />
+                                <StackPanel x:Name="NexusFallbackPanel" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="420">
+                                    <TextBlock Text="Не удалось открыть встроенный браузер" Style="{StaticResource SectionHeaderText}" FontSize="16"
+                                               TextWrapping="Wrap" HorizontalAlignment="Center" TextAlignment="Center" />
+                                    <TextBlock Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,8,0,16" HorizontalAlignment="Center" TextAlignment="Center">
+                                        Нужен Microsoft Edge WebView2 Runtime (обычно уже стоит на Windows 11). Установи его и перезапусти лаунчер.
+                                    </TextBlock>
+                                    <Button Content="Скачать WebView2 Runtime" Style="{StaticResource GoldButton}" HorizontalAlignment="Center" Click="OnDownloadWebView2Click" />
+                                </StackPanel>
+                            </Grid>
+                        </Border>
                     </Grid>
                 </Grid>
             </Grid>
