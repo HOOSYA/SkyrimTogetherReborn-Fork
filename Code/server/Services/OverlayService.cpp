@@ -61,9 +61,13 @@ void sendPlayerMessage(const ChatMessageType acType, const String acContent, Pla
 
 void OverlayService::HandleChatMessage(const PacketEvent<SendChatMessageRequest>& acMessage) const noexcept
 {
-    auto [canceled, reason] = m_world.GetScriptService().HandleChatMessage(*acMessage.pPlayer->GetCharacter(), acMessage.Packet.ChatMessage);
-    if (canceled)
-        return;
+    // A player can chat before the server knows their character: there is nobody to name to the scripts yet
+    if (const auto cCharacter = acMessage.pPlayer->GetCharacter())
+    {
+        auto [canceled, reason] = m_world.GetScriptService().HandleChatMessage(*cCharacter, acMessage.Packet.ChatMessage);
+        if (canceled)
+            return;
+    }
 
     sendPlayerMessage(acMessage.Packet.MessageType, acMessage.Packet.ChatMessage, acMessage.pPlayer);
 }
