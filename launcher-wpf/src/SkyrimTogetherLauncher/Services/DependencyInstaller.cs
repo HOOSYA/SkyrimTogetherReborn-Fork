@@ -202,6 +202,54 @@ public sealed class DependencyInstaller
         "meshes", "textures", "scripts", "sound", "interface", "seq", "music", "strings", "video", "skse", "data",
     };
 
+    private static readonly string[] s_pluginExtensions = { ".esp", ".esl", ".esm" };
+
+    private static bool IsPluginFile(string fileName) =>
+        s_pluginExtensions.Any(ext => fileName.EndsWith(ext, StringComparison.OrdinalIgnoreCase));
+
+    private static string GetPluginsTxtPath() =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Skyrim Special Edition", "Plugins.txt");
+
+    /// <summary>
+    /// Extracting a mod's files is not enough for Skyrim to actually load it - the plugin also
+    /// has to be listed as active in Plugins.txt (the game's own load-order file). Nothing here
+    /// touched that file before, so a mod installed through the launcher would sit in Data\
+    /// with its .esp/.esl/.esm never loaded - every file present, but no effect in-game, which
+    /// looks exactly like a failed install.
+    /// </summary>
+    private static void ActivatePlugins(IEnumerable<string> pluginFileNames)
+    {
+        var names = pluginFileNames.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (names.Count == 0)
+            return;
+
+        var path = GetPluginsTxtPath();
+        var lines = File.Exists(path)
+            ? File.ReadAllLines(path).ToList()
+            :
+            [
+                "# This file is used by Skyrim to keep track of your downloaded content.",
+                "# Please do not modify this file.",
+            ];
+
+        foreach (var name in names)
+        {
+            var existingIndex = lines.FindIndex(l => l.TrimStart('*').Equals(name, StringComparison.OrdinalIgnoreCase));
+            if (existingIndex >= 0)
+            {
+                if (!lines[existingIndex].StartsWith('*'))
+                    lines[existingIndex] = "*" + lines[existingIndex];
+            }
+            else
+            {
+                lines.Add("*" + name);
+            }
+        }
+
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllLines(path, lines);
+    }
+
     /// <summary>
     /// Extracts a downloaded mod archive (.zip/.7z/.rar, as distributed by Nexus) into the game's
     /// Data\ folder. If the archive is a FOMOD package (has a fomod/ModuleConfig.xml), walks the
@@ -232,6 +280,7 @@ public sealed class DependencyInstaller
         });
 
         var dataDir = Path.Combine(gameRoot, "Data");
+        var installedPlugins = new List<string>();
         foreach (var entry in entries)
         {
             var normalized = (entry.Key ?? string.Empty).Replace('/', Path.DirectorySeparatorChar);
@@ -245,8 +294,12 @@ public sealed class DependencyInstaller
             var destination = Path.Combine(dataDir, Path.Combine(segments));
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
             entry.WriteToFile(destination, new ExtractionOptions { Overwrite = true });
+
+            if (segments.Length == 1 && IsPluginFile(segments[0]))
+                installedPlugins.Add(segments[0]);
         }
 
+        ActivatePlugins(installedPlugins);
         return true;
     }
 
@@ -277,8 +330,16 @@ public sealed class DependencyInstaller
         var dataDir = Path.Combine(gameRoot, "Data");
         FomodInstaller.Apply(archive, packageRootPrefix, package, selectedPlugins, dataDir);
 
-        var installsSksePlugin = package.RequiredFiles.Concat(selectedPlugins.SelectMany(p => p.Files))
-            .Any(f => !f.IsFolder && f.Destination.Replace('\\', '/').Contains("SKSE/Plugins/", StringComparison.OrdinalIgnoreCase)
+        var installedFiles = package.RequiredFiles.Concat(selectedPlugins.SelectMany(p => p.Files))
+            .Where(f => !f.IsFolder)
+            .ToList();
+
+        ActivatePlugins(installedFiles
+            .Select(f => Path.GetFileName(f.Destination.Replace('\\', '/')))
+            .Where(IsPluginFile));
+
+        var installsSksePlugin = installedFiles
+            .Any(f => f.Destination.Replace('\\', '/').Contains("SKSE/Plugins/", StringComparison.OrdinalIgnoreCase)
                 && f.Destination.EndsWith(".dll", StringComparison.OrdinalIgnoreCase));
         if (installsSksePlugin && (!IsSkseInstalled(gameRoot) || !IsAddressLibraryInstalled(gameRoot)))
         {
