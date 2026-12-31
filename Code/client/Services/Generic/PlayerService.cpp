@@ -97,15 +97,14 @@ void PlayerService::OnDisconnected(const DisconnectedEvent& acEvent) noexcept
 
 void PlayerService::OnServerSettingsReceived(const ServerSettings& acSettings) noexcept
 {
-    m_previousDifficulty = *Settings::GetDifficulty();
+    // Settings can change while connected: by then the game's difficulty is the server's, not the player's own
+    if (m_serverDifficulty == 6)
+        m_previousDifficulty = *Settings::GetDifficulty();
     PlayerCharacter::Get()->SetDifficulty(acSettings.Difficulty);
     m_serverDifficulty = acSettings.Difficulty;
 
-    if (!acSettings.GreetingsEnabled)
-    {
-        float* greetDistance = Settings::GetGreetDistance();
-        *greetDistance = 0.f;
-    }
+    float* greetDistance = Settings::GetGreetDistance();
+    *greetDistance = acSettings.GreetingsEnabled ? 150.f : 0.f;
 
     ToggleDeathSystem(acSettings.DeathSystemEnabled);
 }
