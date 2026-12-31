@@ -455,9 +455,10 @@
                                                                 <ColumnDefinition Width="*" />
                                                                 <ColumnDefinition Width="Auto" />
                                                             </Grid.ColumnDefinitions>
-                                                            <CheckBox Grid.Column="0" IsChecked="{Binding IsEnabled}" VerticalAlignment="Center" Margin="0,0,10,0"
+                                                            <CheckBox Grid.Column="0" IsChecked="{Binding IsEnabled}" IsEnabled="{Binding HasPlugin}"
+                                                                      VerticalAlignment="Center" Margin="0,0,10,0"
                                                                       ToolTip="Включить/выключить в Plugins.txt" />
-                                                            <TextBlock Grid.Column="1" Text="{Binding FileName}" Style="{StaticResource BodyText}" VerticalAlignment="Center" />
+                                                            <TextBlock Grid.Column="1" Text="{Binding DisplayName}" Style="{StaticResource BodyText}" VerticalAlignment="Center" />
                                                             <TextBlock Grid.Column="2" Text="{Binding ModifiedDisplay}" Style="{StaticResource MutedText}" VerticalAlignment="Center" />
                                                         </Grid>
                                                     </Border>
