@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
@@ -13,7 +14,7 @@ namespace SkyrimTogetherLauncher.ViewModels;
 
 public partial class MainViewModel : ObservableObject
 {
-    public const string CurrentVersion = "0.2.5";
+    public const string CurrentVersion = "0.2.6";
     private const string RepoOwnerSlashName = "HOOSYA/SkyrimTogetherReborn-Fork";
     private const string LauncherTagPrefix = "launcher-v";
     private const string StrTagPrefix = "skyrimx-v";
@@ -115,6 +116,7 @@ public partial class MainViewModel : ObservableObject
 
     public ObservableCollection<NexusMod> Mods { get; } = [];
     public ObservableCollection<NexusFile> SelectedModFiles { get; } = [];
+    public ObservableCollection<InstalledPlugin> InstalledMods { get; } = [];
 
     // Mirrors every setting in STServer.ini so the "Сервер" tab can edit it directly instead of
     // the user hand-editing the file. Section is a display-only group label; ini lookups only
@@ -215,6 +217,32 @@ public partial class MainViewModel : ObservableObject
         IsStrInstalled = DependencyInstaller.IsStrInstalled(GameRoot);
         _serverManager = new ServerManager(GameRoot);
         LoadServerSettings();
+        RefreshInstalledMods();
+    }
+
+    [RelayCommand]
+    private void RefreshInstalledMods()
+    {
+        foreach (var mod in InstalledMods)
+            mod.PropertyChanged -= OnInstalledModPropertyChanged;
+        InstalledMods.Clear();
+
+        if (string.IsNullOrWhiteSpace(GameRoot) || !Directory.Exists(GameRoot))
+            return;
+
+        foreach (var mod in ModLibrary.ScanInstalledMods(GameRoot))
+        {
+            mod.PropertyChanged += OnInstalledModPropertyChanged;
+            InstalledMods.Add(mod);
+        }
+    }
+
+    private void OnInstalledModPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(InstalledPlugin.IsEnabled) || sender is not InstalledPlugin mod)
+            return;
+
+        ModLibrary.SetPluginsEnabled([mod.FileName], mod.IsEnabled);
     }
 
     private void LoadServerSettings()
@@ -676,6 +704,7 @@ public partial class MainViewModel : ObservableObject
         {
             if (File.Exists(tempFile))
                 File.Delete(tempFile);
+            RefreshInstalledMods();
         }
     }
 
@@ -701,6 +730,10 @@ public partial class MainViewModel : ObservableObject
         catch (IOException ex)
         {
             ModsStatus = $"Не удалось установить: {ex.Message}";
+        }
+        finally
+        {
+            RefreshInstalledMods();
         }
     }
 
@@ -829,6 +862,7 @@ public partial class MainViewModel : ObservableObject
         {
             if (File.Exists(tempFile))
                 File.Delete(tempFile);
+            RefreshInstalledMods();
         }
     }
 }
