@@ -112,12 +112,43 @@ void TransportService::OnConsume(const void* apData, uint32_t aSize)
 
 bool TransportService::Connect(const std::string& acEndpoint) noexcept
 {
+    // At the main menu the player isn't anywhere yet, and a connection wouldn't survive loading the save
+    if (!IsPlayerInWorld())
+    {
+        spdlog::info("Connecting once the game runs");
+        m_pendingEndpoint = acEndpoint;
+        return true;
+    }
+    m_pendingEndpoint.clear();
     m_endpoint = acEndpoint;
     return Client::Connect(acEndpoint);
 }
 
+void TransportService::Close() noexcept
+{
+    m_pendingEndpoint.clear();
+    Client::Close();
+}
+
+bool TransportService::IsPlayerInWorld() noexcept
+{
+    const PlayerCharacter* pPlayer = PlayerCharacter::Get();
+    return pPlayer && pPlayer->parentCell;
+}
+
 void TransportService::OnConnected()
 {
+    // The player may have walked into a loading screen meanwhile: introduce ourselves once they are out
+    m_authenticationPending = true;
+    AuthenticateWhenReady();
+}
+
+void TransportService::AuthenticateWhenReady() noexcept
+{
+    if (!m_authenticationPending || !IsPlayerInWorld())
+        return;
+    m_authenticationPending = false;
+
     AuthenticationRequest request{};
     request.Version = BUILD_COMMIT;
     request.SKSEActive = IsScriptExtenderLoaded();
@@ -175,6 +206,7 @@ void TransportService::OnConnected()
 void TransportService::OnDisconnected(EDisconnectReason aReason)
 {
     m_connected = false;
+    m_authenticationPending = false;
 
     spdlog::warn("Disconnected from server {}", aReason);
 
@@ -195,7 +227,11 @@ void TransportService::HandleUpdate(const UpdateEvent& acEvent) noexcept
     // Taken before polling, so that every message that arrived before this time gets handled by this update
     m_lastPollTime = static_cast<double>(SteamNetworkingUtils()->GetLocalTimestamp()) / 1000.0;
 
+    if (!m_pendingEndpoint.empty() && IsPlayerInWorld())
+        Connect(std::string(m_pendingEndpoint));
+
     Update();
+    AuthenticateWhenReady();
 }
 
 void TransportService::HandleConnected(const ConnectedEvent& acEvent) noexcept
