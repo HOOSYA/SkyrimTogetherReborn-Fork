@@ -5,6 +5,7 @@ using System.Net.Http;
 using System.Windows;
 using SharpCompress.Archives;
 using SharpCompress.Common;
+using SkyrimTogetherLauncher.Models;
 using SkyrimTogetherLauncher.Services.Fomod;
 
 namespace SkyrimTogetherLauncher.Services;
@@ -209,14 +210,22 @@ public sealed class DependencyInstaller
     /// most mod archives already mirror Data\'s own layout at their root; some wrap everything in
     /// one extra "mod name" folder first, which we detect and strip.
     /// </summary>
+    /// <param name="modName">
+    /// Display name recorded in the installed-mods list. Falls back to the archive's own
+    /// filename when not given (e.g. a generic "install from file" with no Nexus metadata).
+    /// </param>
+    /// <param name="trackInManifest">
+    /// False for internal dependency installs (Address Library and the like) that shouldn't
+    /// clutter the user-facing installed-mods list.
+    /// </param>
     /// <returns>False if the user cancelled a FOMOD's install dialog; true otherwise.</returns>
-    public bool InstallModArchive(string archivePath, string gameRoot)
+    public bool InstallModArchive(string archivePath, string gameRoot, string? modName = null, bool trackInManifest = true)
     {
         using var archive = ArchiveFactory.Open(archivePath);
 
         var fomod = FomodInstaller.TryLoad(archive);
         if (fomod is { } loaded)
-            return InstallFomodArchive(archive, loaded.Package, loaded.PackageRootPrefix, gameRoot);
+            return InstallFomodArchive(archive, loaded.Package, loaded.PackageRootPrefix, gameRoot, modName, trackInManifest);
 
         var entries = archive.Entries.Where(e => !e.IsDirectory).ToList();
 
@@ -233,6 +242,7 @@ public sealed class DependencyInstaller
 
         var dataDir = Path.Combine(gameRoot, "Data");
         var installedPlugins = new List<string>();
+        var installedFiles = new List<string>();
         foreach (var entry in entries)
         {
             var normalized = (entry.Key ?? string.Empty).Replace('/', Path.DirectorySeparatorChar);
@@ -247,11 +257,14 @@ public sealed class DependencyInstaller
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
             entry.WriteToFile(destination, new ExtractionOptions { Overwrite = true });
 
+            installedFiles.Add(string.Join('/', segments));
             if (segments.Length == 1 && ModLibrary.IsPluginFile(segments[0]))
                 installedPlugins.Add(segments[0]);
         }
 
         ModLibrary.SetPluginsEnabled(installedPlugins, enabled: true);
+        if (trackInManifest)
+            InstalledModManifest.Load().AddOrUpdate(modName ?? Path.GetFileNameWithoutExtension(archivePath), installedFiles);
         return true;
     }
 
@@ -261,7 +274,7 @@ public sealed class DependencyInstaller
     /// (Required/Recommended plugins). Warns if the installed files need SKSE/Address Library and
     /// either isn't present yet.
     /// </summary>
-    private bool InstallFomodArchive(IArchive archive, FomodPackage package, string packageRootPrefix, string gameRoot)
+    private bool InstallFomodArchive(IArchive archive, FomodPackage package, string packageRootPrefix, string gameRoot, string? modName, bool trackInManifest)
     {
         List<FomodPlugin> selectedPlugins;
         if (package.HasAnyRealChoice)
@@ -289,6 +302,13 @@ public sealed class DependencyInstaller
         ModLibrary.SetPluginsEnabled(installedFiles
             .Select(f => Path.GetFileName(f.Destination.Replace('\\', '/')))
             .Where(ModLibrary.IsPluginFile), enabled: true);
+
+        if (trackInManifest)
+        {
+            InstalledModManifest.Load().AddOrUpdate(
+                modName ?? package.ModuleName,
+                installedFiles.Select(f => f.Destination.Replace('\\', '/')));
+        }
 
         var installsSksePlugin = installedFiles
             .Any(f => f.Destination.Replace('\\', '/').Contains("SKSE/Plugins/", StringComparison.OrdinalIgnoreCase)

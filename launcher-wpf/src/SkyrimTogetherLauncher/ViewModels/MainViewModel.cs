@@ -14,7 +14,7 @@ namespace SkyrimTogetherLauncher.ViewModels;
 
 public partial class MainViewModel : ObservableObject
 {
-    public const string CurrentVersion = "0.2.7";
+    public const string CurrentVersion = "0.2.8";
     private const string RepoOwnerSlashName = "HOOSYA/SkyrimTogetherReborn-Fork";
     private const string LauncherTagPrefix = "launcher-v";
     private const string StrTagPrefix = "skyrimx-v";
@@ -116,7 +116,7 @@ public partial class MainViewModel : ObservableObject
 
     public ObservableCollection<NexusMod> Mods { get; } = [];
     public ObservableCollection<NexusFile> SelectedModFiles { get; } = [];
-    public ObservableCollection<InstalledPlugin> InstalledMods { get; } = [];
+    public ObservableCollection<InstalledModItem> InstalledMods { get; } = [];
 
     // Mirrors every setting in STServer.ini so the "Сервер" tab can edit it directly instead of
     // the user hand-editing the file. Section is a display-only group label; ini lookups only
@@ -239,10 +239,10 @@ public partial class MainViewModel : ObservableObject
 
     private void OnInstalledModPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName != nameof(InstalledPlugin.IsEnabled) || sender is not InstalledPlugin mod)
+        if (e.PropertyName != nameof(InstalledModItem.IsEnabled) || sender is not InstalledModItem { HasPlugin: true } mod)
             return;
 
-        ModLibrary.SetPluginsEnabled([mod.FileName], mod.IsEnabled);
+        ModLibrary.SetPluginsEnabled([mod.PluginFileName!], mod.IsEnabled);
     }
 
     private void LoadServerSettings()
@@ -406,7 +406,7 @@ public partial class MainViewModel : ObservableObject
 
         try
         {
-            StatusMessage = _dependencyInstaller.InstallModArchive(dialog.FileName, GameRoot)
+            StatusMessage = _dependencyInstaller.InstallModArchive(dialog.FileName, GameRoot, trackInManifest: false)
                 ? "Address Library установлена."
                 : "Установка отменена.";
         }
@@ -688,7 +688,7 @@ public partial class MainViewModel : ObservableObject
         {
             var downloadUrl = await _nexusClient.GetDownloadLinkAsync(SelectedMod.ModId, file.FileId, null, null, CancellationToken.None);
             await _dependencyInstaller.DownloadFileAsync(downloadUrl, tempFile, null, CancellationToken.None);
-            ModsStatus = _dependencyInstaller.InstallModArchive(tempFile, GameRoot)
+            ModsStatus = _dependencyInstaller.InstallModArchive(tempFile, GameRoot, SelectedMod.Name)
                 ? $"Мод «{SelectedMod.Name}» установлен."
                 : "Установка отменена.";
         }
@@ -844,10 +844,20 @@ public partial class MainViewModel : ObservableObject
         var tempFile = Path.Combine(Path.GetTempPath(), $"nexus-mod-{Guid.NewGuid():N}.archive");
         try
         {
+            string modName;
+            try
+            {
+                modName = (await _nexusClient.GetModAsync(modId, CancellationToken.None)).Name ?? $"Nexus mod #{modId}";
+            }
+            catch (NexusApiException)
+            {
+                modName = $"Nexus mod #{modId}";
+            }
+
             var downloadUrl = await _nexusClient.GetDownloadLinkAsync(modId, fileId, key, expires, CancellationToken.None);
             await _dependencyInstaller.DownloadFileAsync(downloadUrl, tempFile, null, CancellationToken.None);
-            ModsStatus = _dependencyInstaller.InstallModArchive(tempFile, GameRoot)
-                ? $"Мод (id {modId}) установлен."
+            ModsStatus = _dependencyInstaller.InstallModArchive(tempFile, GameRoot, modName)
+                ? $"Мод «{modName}» установлен."
                 : "Установка отменена.";
         }
         catch (NexusApiException ex)
