@@ -452,7 +452,34 @@ void SteamJoinService::OnDisconnected(const DisconnectedEvent&) noexcept
 void SteamJoinService::OnUpdate(const UpdateEvent&) noexcept
 {
     // A friend joins from the main menu or a loading screen: connect once the game runs.
-    if (m_connectPending && PlayerCharacter::Get() && PlayerCharacter::Get()->GetParentCellEx())
+    if (!PlayerCharacter::Get() || !PlayerCharacter::Get()->GetParentCellEx())
+        return;
+
+    uint64_t host = 0;
+    uint64_t lobbyId = 0;
+    bool close = false;
+    {
+        std::scoped_lock _(m_joinLock);
+        if (m_joinHost)
+        {
+            close = m_joinCountdown == kJoinDelay;
+            if (m_joinCountdown-- == 0)
+            {
+                host = std::exchange(m_joinHost, 0);
+                lobbyId = std::exchange(m_joinLobby, 0);
+            }
+        }
+    }
+    if (close)
+        m_transport.Close();
+    if (host)
+    {
+        Stop();
+        StartJoining(host, lobbyId);
+        return;
+    }
+
+    if (m_connectPending)
     {
         m_connectPending = false;
         const std::string cEndpoint = "127.0.0.1:" + std::to_string(m_bridgePort);
@@ -507,6 +534,11 @@ void SteamJoinService::OnJoinRequested(uint64_t aLobbyId) noexcept
         spdlog::warn("Steam join: ignoring a join request while hosting");
         return;
     }
+    if (IsJoining(aLobbyId))
+    {
+        spdlog::info("Steam join: already joining lobby {}", aLobbyId);
+        return;
+    }
     spdlog::info("Steam join: joining lobby {}", aLobbyId);
     m_pendingJoinLobby = aLobbyId;
     g_steam.JoinLobby(g_steam.pMatchmaking, aLobbyId);
@@ -522,29 +554,49 @@ void SteamJoinService::OnLobbyEntered(uint64_t aLobbyId, bool aSucceeded) noexce
         return;
     }
 
-    m_lobbyId = aLobbyId;
+    if (IsJoining(aLobbyId))
+        return;
+
     const uint64_t cHost = g_steam.GetLobbyOwner(g_steam.pMatchmaking, aLobbyId);
     if (cHost == g_steam.GetSteamId(g_steam.pUser))
     {
         spdlog::warn("Steam join: this is our own lobby");
         return;
     }
-    StartJoining(cHost);
+    QueueJoin(cHost, aLobbyId);
+}
+
+bool SteamJoinService::IsJoining(uint64_t aLobbyId) noexcept
+{
+    std::scoped_lock _(m_joinLock);
+    return m_joinHost ? m_joinLobby == aLobbyId : m_joining && m_lobbyId == aLobbyId;
+}
+
+void SteamJoinService::QueueJoin(uint64_t aHostId, uint64_t aLobbyId) noexcept
+{
+    std::scoped_lock _(m_joinLock);
+    if (m_joinHost && m_joinLobby)
+        g_steam.LeaveLobby(g_steam.pMatchmaking, m_joinLobby);
+    m_joinHost = aHostId;
+    m_joinLobby = aLobbyId;
+    m_joinCountdown = kJoinDelay;
 }
 
 void SteamJoinService::TestJoin() noexcept
 {
     if (!m_testMode)
         return;
-    StartJoining(kTestRelayPort);
+    QueueJoin(kTestRelayPort, 0);
 }
 
-void SteamJoinService::StartJoining(uint64_t aHostId) noexcept
+void SteamJoinService::StartJoining(uint64_t aHostId, uint64_t aLobbyId) noexcept
 {
+    m_lobbyId = aLobbyId;
     g_joinSocket = OpenLoopbackSocket(0);
     if (g_joinSocket == INVALID_SOCKET)
     {
         spdlog::error("Steam join: could not open the local bridge socket");
+        Stop();
         return;
     }
     g_joinClientKnown = false;

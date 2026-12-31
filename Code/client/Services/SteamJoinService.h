@@ -57,7 +57,11 @@ private:
     void OnDisconnected(const DisconnectedEvent& acEvent) noexcept;
 
     void StartHosting(uint16_t aServerPort) noexcept;
-    void StartJoining(uint64_t aHostId) noexcept;
+    void StartJoining(uint64_t aHostId, uint64_t aLobbyId) noexcept;
+    // Leaves whatever we are on and joins that host, once the game runs. Called from the Steam callbacks too.
+    void QueueJoin(uint64_t aHostId, uint64_t aLobbyId) noexcept;
+    // Already on our way to this lobby, or in it.
+    [[nodiscard]] bool IsJoining(uint64_t aLobbyId) noexcept;
     void Stop() noexcept;
 
     void BridgeLoop() noexcept;
@@ -77,6 +81,13 @@ private:
     uint16_t m_serverPort{};
     uint16_t m_bridgePort{};
     bool m_connectPending{};
+
+    // The join asked for last. The connection we're on closes first; its events have come in kJoinDelay updates later.
+    static constexpr int kJoinDelay = 2;
+    std::mutex m_joinLock;
+    uint64_t m_joinHost{};
+    uint64_t m_joinLobby{};
+    int m_joinCountdown{};
 
     std::unique_ptr<BridgeLink> m_pLink;
     std::thread m_bridgeThread;
