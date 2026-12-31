@@ -324,6 +324,9 @@ void PartyService::OnPartyAcceptInvite(const PacketEvent<PartyAcceptInviteReques
             return;
         }
 
+        // Used up: a player kicked later needs a new one
+        selfPartyComponent.Invitations.erase(pInviter);
+
         party.Members.push_back(pSelf);
         selfPartyComponent.JoinedPartyId = partyId;
 
