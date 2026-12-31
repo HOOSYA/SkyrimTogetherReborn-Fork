@@ -511,8 +511,13 @@ void SteamJoinService::StartHosting(uint16_t aServerPort) noexcept
 
 void SteamJoinService::OnLobbyCreated(uint64_t aLobbyId, bool aSucceeded) noexcept
 {
-    if (!m_hosting)
+    // Stopped hosting before Steam answered, or already have a lobby: nobody would close this one
+    if (!m_hosting || m_lobbyId)
+    {
+        if (aSucceeded)
+            g_steam.LeaveLobby(g_steam.pMatchmaking, aLobbyId);
         return;
+    }
     if (!aSucceeded)
     {
         spdlog::error("Steam join: could not create the lobby");
@@ -561,6 +566,7 @@ void SteamJoinService::OnLobbyEntered(uint64_t aLobbyId, bool aSucceeded) noexce
     if (cHost == g_steam.GetSteamId(g_steam.pUser))
     {
         spdlog::warn("Steam join: this is our own lobby");
+        g_steam.LeaveLobby(g_steam.pMatchmaking, aLobbyId);
         return;
     }
     QueueJoin(cHost, aLobbyId);
