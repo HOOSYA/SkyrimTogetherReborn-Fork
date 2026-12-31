@@ -2,6 +2,7 @@
 
 #include <Services/RaceMenuService.h>
 
+#include <Services/BloodlineService.h>
 #include <Services/PapyrusService.h>
 #include <Services/TransportService.h>
 #include <World.h>
@@ -189,6 +190,9 @@ void RaceMenuService::SendLocalLook() noexcept
 {
     PlayerCharacter* pPlayer = PlayerCharacter::Get();
     if (!pPlayer)
+        return;
+    // A werewolf's or Vampire Lord's body isn't the player's look
+    if (BloodlineService::DetectLocalForm() != BloodForm::Mortal)
         return;
 
     std::error_code error;
