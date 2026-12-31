@@ -210,7 +210,21 @@ void TransportService::OnDisconnected(EDisconnectReason aReason)
 
     spdlog::warn("Disconnected from server {}", aReason);
 
+    if (m_quitting)
+        return;
+
     m_dispatcher.trigger(DisconnectedEvent());
+}
+
+void TransportService::Quit() noexcept
+{
+    if (!IsOnline())
+        return;
+
+    m_quitting = true;
+    Close();
+    // The goodbye leaves on another thread
+    Sleep(200);
 }
 
 void TransportService::OnUpdate()

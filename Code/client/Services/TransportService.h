@@ -31,6 +31,8 @@ struct TransportService : Client
     void OnConsume(const void* apData, uint32_t aSize) override;
     void OnConnected() override;
     void OnDisconnected(EDisconnectReason aReason) override;
+    // Tells the server we're gone, for when the game has already shut down: nobody else hears of it.
+    void Quit() noexcept;
     void OnUpdate() override;
 
     [[nodiscard]] bool IsOnline() const noexcept { return m_connected; }
@@ -69,6 +71,7 @@ private:
     World& m_world;
     entt::dispatcher& m_dispatcher;
     bool m_connected;
+    bool m_quitting{};
     bool m_authenticationPending{};
     std::string m_pendingEndpoint{};
     String m_serverPassword{};

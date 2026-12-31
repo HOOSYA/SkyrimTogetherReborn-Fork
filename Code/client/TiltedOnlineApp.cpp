@@ -17,6 +17,7 @@
 #include <Services/OverlayService.h>
 #include <Services/ImguiService.h>
 #include <Services/DiscordService.h>
+#include <Services/TransportService.h>
 
 #include <NvidiaUtil.h>
 
@@ -55,6 +56,31 @@ std::shared_ptr<spdlog::sinks::rotating_file_sink_mt> CreateClientLogSink(const 
     }
     return std::make_shared<spdlog::sinks::rotating_file_sink_mt>(acLogPath / filename, 1048576 * 5, 3);
 }
+
+TP_THIS_FUNCTION(TWinMain, int, void, void*, char*, int);
+TWinMain* RealWinMain = nullptr;
+
+// By the time this returns the game has saved and shut itself down. What would follow is the C runtime destroying the
+// game's leftover static objects, which use managers that are already gone: a crash (with a dump of over 1 GB) on quitting.
+int TP_MAKE_THISCALL(HookWinMain, void, void* apPreviousInstance, char* apCommandLine, int aShow)
+{
+    const int cResult = TiltedPhoques::ThisCall(RealWinMain, apThis, apPreviousInstance, apCommandLine, aShow);
+
+    World::Get().GetTransport().Quit();
+
+    spdlog::info("The game has quit");
+    spdlog::default_logger()->flush();
+    TerminateProcess(GetCurrentProcess(), cResult);
+    return cResult;
+}
+
+TiltedPhoques::Initializer s_quitHook(
+    []()
+    {
+        POINTER_SKYRIMSE(TWinMain, winMain, 36544);
+        RealWinMain = winMain.Get();
+        TP_HOOK(&RealWinMain, HookWinMain);
+    });
 }
 
 TiltedOnlineApp::TiltedOnlineApp()
