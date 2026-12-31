@@ -9,7 +9,7 @@ installs beside the official Skyrim Together Reborn files and replaces none of t
 
 ## Features
 
-- **Shared progress** *(v1.5.0)*: what one party member finds or learns, the whole party gets. Quests (including the
+- **Shared progress** *(v1.5)*: what one party member finds or learns, the whole party gets. Quests (including the
   journal's miscellaneous ones), keys, map discoveries with fast travel, picked locks, ingredient effects and words of
   power are shared, and the party hears about level ups, new spells and dungeons entered or cleared. A player who joins
   the party or loads a save catches up with what the party already has. This changes their save, so keep a backup. The
@@ -82,7 +82,7 @@ Vortex and manual installs are in the README inside the zip. In short:
 
 ## Changelog
 
-- **v1.5.0** (add-on, not on the Releases page yet): shared party progress, crash and freeze fixes.
+- **v1.5** (add-on, not on the Releases page yet): shared party progress, crash and freeze fixes.
   - What one party member finds or learns, the whole party gets: quests, keys, map discoveries, picked locks,
     ingredient effects and words of power. Players who join or load a save catch up. This changes their save, so keep a
     backup. The host can turn off each part under `[SharedProgress]` in the server's settings file.
@@ -97,7 +97,7 @@ Vortex and manual installs are in the README inside the zip. In short:
     a kicked player stays on the player list and can't reuse the old invitation, and only the party leader's game starts
     world encounters.
   - Smaller fixes for horses, fast travel offers, bloodlines, RaceMenu looks, SkyBuild and the difficulty setting.
-  - Trade messages changed and the server only accepts the exact same build, so every player and the host need v1.5.0.
+  - Trade messages changed and the server only accepts the exact same build, so every player and the host need v1.5.
 - **v1.4.6** (add-on): emote wheel.
   - Hold **G** to open a wheel of 94 vanilla idle animations in 8 pages; let go over one (or tap G and click) to play
     it. Every player sees your emote, and a player who joins later sees a pose you are holding.
