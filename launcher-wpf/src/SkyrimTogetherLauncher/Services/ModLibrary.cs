@@ -52,16 +52,36 @@ public static class ModLibrary
             return [];
 
         var activeNames = ReadActivePluginNames();
+        var ccNames = ReadCreationClubPluginNames(gameRoot);
 
         return Directory.EnumerateFiles(dataDir, "*.*", SearchOption.TopDirectoryOnly)
             .Select(Path.GetFileName)
-            .Where(name => name is not null && IsPluginFile(name) && !s_baseGamePlugins.Contains(name))
+            .Where(name => name is not null && IsPluginFile(name)
+                && !s_baseGamePlugins.Contains(name) && !ccNames.Contains(name))
             .Select(name => new InstalledPlugin(
                 name!,
                 activeNames.Contains(name!),
                 File.GetLastWriteTimeUtc(Path.Combine(dataDir, name!))))
             .OrderByDescending(p => p.ModifiedUtc)
             .ToList();
+    }
+
+    /// <summary>
+    /// Skyrim.ccc (in the game root, next to SkyrimSE.exe) is Bethesda's own list of paid
+    /// Creation Club plugin filenames - the same list the game uses to tell CC content apart
+    /// from regular mods. Using it instead of a hand-maintained pattern means new CC releases
+    /// never need a launcher update to stay filtered out.
+    /// </summary>
+    private static HashSet<string> ReadCreationClubPluginNames(string gameRoot)
+    {
+        var path = Path.Combine(gameRoot, "Skyrim.ccc");
+        if (!File.Exists(path))
+            return new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        return File.ReadAllLines(path)
+            .Select(l => l.Trim())
+            .Where(l => l.Length > 0)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
     }
 
     private static HashSet<string> ReadActivePluginNames()
