@@ -386,6 +386,7 @@
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
 
@@ -424,7 +425,53 @@
                             <TextBox Text="{Binding ModsStatus, Mode=OneWay}" Style="{StaticResource StatusBarText}" Margin="0,10,0,0" Foreground="{StaticResource MutedTextBrush}" />
                         </StackPanel>
 
-                        <Grid Grid.Row="2" Visibility="{Binding IsNexusConnected, Converter={StaticResource BoolToVisibility}}">
+                        <!-- Installed mods: read straight from Data\ + Plugins.txt, so it shows mods
+                             placed there by hand or by an older launcher build too. -->
+                        <Border Grid.Row="2" Style="{StaticResource Panel}" Padding="14,12" Margin="0,0,0,16">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+
+                                <Grid Grid.Row="0" Margin="0,0,0,8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="УСТАНОВЛЕННЫЕ ПЛАГИНЫ" Style="{StaticResource SectionHeaderText}" FontSize="14" VerticalAlignment="Center" />
+                                    <Button Grid.Column="1" Content="Обновить" Style="{StaticResource GoldButton}" Padding="10,2" Command="{Binding RefreshInstalledModsCommand}" />
+                                </Grid>
+
+                                <Grid Grid.Row="1">
+                                    <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="160">
+                                        <ItemsControl ItemsSource="{Binding InstalledMods}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border BorderBrush="{StaticResource PanelBorderBrush}" BorderThickness="0,0,0,1" Padding="0,6">
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="Auto" />
+                                                                <ColumnDefinition Width="*" />
+                                                                <ColumnDefinition Width="Auto" />
+                                                            </Grid.ColumnDefinitions>
+                                                            <CheckBox Grid.Column="0" IsChecked="{Binding IsEnabled}" VerticalAlignment="Center" Margin="0,0,10,0"
+                                                                      ToolTip="Включить/выключить в Plugins.txt" />
+                                                            <TextBlock Grid.Column="1" Text="{Binding FileName}" Style="{StaticResource BodyText}" VerticalAlignment="Center" />
+                                                            <TextBlock Grid.Column="2" Text="{Binding ModifiedDisplay}" Style="{StaticResource MutedText}" VerticalAlignment="Center" />
+                                                        </Grid>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+                                    <TextBlock Text="Пока ничего не установлено." Style="{StaticResource MutedText}"
+                                               Visibility="{Binding InstalledMods.Count, Converter={StaticResource IntEqualsToVisibility}, ConverterParameter=0}" />
+                                </Grid>
+                            </Grid>
+                        </Border>
+
+                        <Grid Grid.Row="3" Visibility="{Binding IsNexusConnected, Converter={StaticResource BoolToVisibility}}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="16" />
