@@ -1008,6 +1008,24 @@ void RideService::UpdateClaim() noexcept
     }
 }
 
+void RideService::OnLateClaimGranted(uint32_t aMountId) noexcept
+{
+    PlayerCharacter* pPlayer = PlayerCharacter::Get();
+    Actor* pMount = m_claim.State == DriverClaim::Status::None ? MountOf(aMountId) : nullptr;
+    if (pMount && pPlayer && !pPlayer->IsDead() && SitsOn(pPlayer, pMount))
+    {
+        m_claim = DriverClaim{};
+        m_claim.State = DriverClaim::Status::Granted;
+        m_claim.MountId = aMountId;
+        m_claim.MountFormId = pMount->formID;
+        m_claim.Since = std::chrono::steady_clock::now();
+        spdlog::info("[RideService]: the reins of horse {:X} are ours, late, and the player is on it", aMountId);
+        return;
+    }
+    spdlog::info("[RideService]: late answer about the reins of horse {:X}: letting go", aMountId);
+    SendRideRequest(RideAction::Release, aMountId);
+}
+
 void RideService::OnClaimLost(uint32_t aMountId, uint32_t aDriverId) noexcept
 {
     // Already on the way off this horse (an answer to a mount request sent before we knew).
@@ -1262,7 +1280,15 @@ void RideService::OnNotifyRide(const NotifyRide& acMessage) noexcept
         Hud(RefusalText(acMessage.Reason));
         break;
     case RideEvent::ClaimGranted:
-        if (acMessage.PassengerId != cLocalId || m_claim.MountId != acMessage.MountId || m_claim.State != DriverClaim::Status::Pending)
+        if (acMessage.PassengerId != cLocalId)
+            break;
+        if (m_claim.State == DriverClaim::Status::None || m_claim.MountId != acMessage.MountId)
+        {
+            // We gave up waiting for this answer, but the server now holds the horse for us
+            OnLateClaimGranted(acMessage.MountId);
+            break;
+        }
+        if (m_claim.State != DriverClaim::Status::Pending)
             break;
     {
         const auto cNow = std::chrono::steady_clock::now();

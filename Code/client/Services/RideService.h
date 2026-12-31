@@ -363,6 +363,8 @@ private:
     void UpdateClaim() noexcept;
     void ReplayActivation() noexcept;
     void OnClaimLost(uint32_t aMountId, uint32_t aDriverId) noexcept;
+    // An answer to a claim we gave up on (kClaimTimeout): the horse is ours if we are on it, otherwise let it go.
+    void OnLateClaimGranted(uint32_t aMountId) noexcept;
     void UpdateLostMount() noexcept;
     void BoardBehind(uint32_t aMountId) noexcept;
 
