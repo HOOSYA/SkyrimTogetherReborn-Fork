@@ -195,7 +195,7 @@ std::chrono::steady_clock::time_point s_watchPlayerUntil{};
 // See RideService::SetSyncMode.
 std::atomic<int> s_syncMode{3};
 // The thread UpdateEvent runs on: OnActorProcessed only places passengers from there.
-std::atomic<DWORD> s_mainThreadId{};
+std::atomic<DWORD> s_rideMainThreadId{};
 // Horses whose passenger is placed again after the game moved them (see OnActorProcessed), and how often that happened
 // on the main thread and elsewhere (where it's skipped).
 std::atomic<uint32_t> s_lateMounts[4]{};
@@ -230,7 +230,7 @@ std::unordered_map<uint32_t, std::chrono::steady_clock::time_point> s_mountingUn
 // The game's mount and dismount (Paired_Mount.hkx, Paired_Dismount.hkx) take about 2 s.
 constexpr auto kRiderMountHold = 2200ms;
 
-bool PlayerIsInGame() noexcept
+bool RidePlayerIsInGame() noexcept
 {
     DWORD processId = 0;
     GetWindowThreadProcessId(GetForegroundWindow(), &processId);
@@ -242,7 +242,7 @@ bool PlayerIsInGame() noexcept
     return pUI && pUI->numPausesGame == 0 && !pUI->modal && !pUI->GetMenuOpen("Console") && !pUI->IsUnpausedMenuOpen();
 }
 
-void Hud(const std::string& acMessage) noexcept
+void RideHud(const std::string& acMessage) noexcept
 {
     Utils::ShowHudMessage(String(acMessage));
 }
@@ -257,7 +257,7 @@ bool IsBeingRidden(const Actor* apActor) noexcept
     return isBeingRidden(apActor);
 }
 
-bool IsOnMount(const Actor* apActor) noexcept
+bool RideIsOnMount(const Actor* apActor) noexcept
 {
     const void* cpFunction = apActor ? World::Get().ctx().at<PapyrusService>().Get("Actor", "IsOnMount") : nullptr;
     if (!cpFunction)
@@ -269,7 +269,7 @@ bool IsOnMount(const Actor* apActor) noexcept
 // Whether that actor rides that horse: the game says so, or it sits right above it (see kRiderMinHeight).
 bool SitsOn(Actor* apRider, Actor* apMount) noexcept
 {
-    if (IsOnMount(apRider) && IsBeingRidden(apMount))
+    if (RideIsOnMount(apRider) && IsBeingRidden(apMount))
         return true;
     const float cDx = apRider->position.x - apMount->position.x;
     const float cDy = apRider->position.y - apMount->position.y;
@@ -767,7 +767,7 @@ void RideService::OnActorProcessed(Actor* apActor) noexcept
         carries = carries || cMount.load(std::memory_order_relaxed) == apActor->formID;
     if (!carries)
         return;
-    if (GetCurrentThreadId() != s_mainThreadId.load(std::memory_order_relaxed))
+    if (GetCurrentThreadId() != s_rideMainThreadId.load(std::memory_order_relaxed))
     {
         ++s_lateOffMainThread;
         return;
@@ -886,7 +886,7 @@ bool RideService::HandleActivate(TESObjectREFR* apTarget, uint8_t aUnk1, TESBoun
     if (m_replayingActivation)
         return false;
     PlayerCharacter* pPlayer = PlayerCharacter::Get();
-    if (!pPlayer || pPlayer->IsDead() || IsOnMount(pPlayer))
+    if (!pPlayer || pPlayer->IsDead() || RideIsOnMount(pPlayer))
         return false;
     const uint32_t cMountId = ServerIdOf(pMount);
     if (cMountId == 0)
@@ -981,7 +981,7 @@ void RideService::UpdateClaim() noexcept
         return;
 
     PlayerCharacter* pPlayer = PlayerCharacter::Get();
-    const bool cOn = pPlayer && !pPlayer->IsDead() && IsOnMount(pPlayer);
+    const bool cOn = pPlayer && !pPlayer->IsDead() && RideIsOnMount(pPlayer);
     bool release = false;
     if (cOn)
     {
@@ -1032,7 +1032,7 @@ void RideService::OnClaimLost(uint32_t aMountId, uint32_t aDriverId) noexcept
     if (IsGivingUpMount(aMountId))
         return;
     PlayerCharacter* pPlayer = PlayerCharacter::Get();
-    const bool cGettingOn = (m_claim.MountId == aMountId && m_claim.State == DriverClaim::Status::Granted) || (pPlayer && IsOnMount(pPlayer));
+    const bool cGettingOn = (m_claim.MountId == aMountId && m_claim.State == DriverClaim::Status::Granted) || (pPlayer && RideIsOnMount(pPlayer));
     m_claim = DriverClaim{};
 
     if (cGettingOn)
@@ -1045,12 +1045,12 @@ void RideService::OnClaimLost(uint32_t aMountId, uint32_t aDriverId) noexcept
         m_lostMount.Since = std::chrono::steady_clock::now();
         m_lostMount.NextDismount = m_lostMount.Since;
         spdlog::info("[RideService]: {} has the reins of horse {:X}: the player gets off and on behind", aDriverId, aMountId);
-        Hud(fmt::format("{} got on first: you climb on behind them", NameOf(aDriverId)));
+        RideHud(fmt::format("{} got on first: you climb on behind them", NameOf(aDriverId)));
         return;
     }
 
     spdlog::info("[RideService]: {} got the reins of horse {:X} first: the player gets on behind", aDriverId, aMountId);
-    Hud(fmt::format("{} got on first: you climb on behind them", NameOf(aDriverId)));
+    RideHud(fmt::format("{} got on first: you climb on behind them", NameOf(aDriverId)));
     BoardBehind(aMountId);
 }
 
@@ -1067,7 +1067,7 @@ void RideService::UpdateLostMount() noexcept
         return;
     }
 
-    if (IsOnMount(pPlayer))
+    if (RideIsOnMount(pPlayer))
     {
         m_lostMount.Off = false;
         if (cNow >= m_lostMount.NextDismount)
@@ -1102,7 +1102,7 @@ void RideService::BoardBehind(uint32_t aMountId) noexcept
 
 void RideService::OnUpdate(const UpdateEvent& acEvent) noexcept
 {
-    s_mainThreadId = GetCurrentThreadId();
+    s_rideMainThreadId = GetCurrentThreadId();
     s_frameDelta = std::clamp(static_cast<float>(acEvent.Delta), 0.001f, 0.25f);
     if (!m_transport.IsOnline())
         return;
@@ -1114,7 +1114,7 @@ void RideService::OnUpdate(const UpdateEvent& acEvent) noexcept
     const bool cPressed = cActivateDown && !m_activateWasDown;
     m_activateWasDown = cActivateDown;
 
-    if (cPressed && PlayerIsInGame())
+    if (cPressed && RidePlayerIsInGame())
     {
         if (IsLocalPassenger())
             SendLeave("E pressed");
@@ -1155,7 +1155,7 @@ void RideService::OnDisconnected(const DisconnectedEvent&) noexcept
 void RideService::TryBoardNearby() noexcept
 {
     PlayerCharacter* pPlayer = PlayerCharacter::Get();
-    if (!pPlayer || pPlayer->IsDead() || IsOnMount(pPlayer))
+    if (!pPlayer || pPlayer->IsDead() || RideIsOnMount(pPlayer))
         return;
 
     if (Actor* pMount = RiddenHorseNearby())
@@ -1170,12 +1170,12 @@ void RideService::TryBoard(Actor* apMount) noexcept
     m_nextBoardAllowed = cNow + kBoardCooldown;
 
     PlayerCharacter* pPlayer = PlayerCharacter::Get();
-    if (!pPlayer || pPlayer->IsDead() || IsOnMount(pPlayer))
+    if (!pPlayer || pPlayer->IsDead() || RideIsOnMount(pPlayer))
         return;
 
     if (DistanceSquared(pPlayer->position, apMount->position) > kBoardReach * kBoardReach)
     {
-        Hud("Get closer to the horse to climb on");
+        RideHud("Get closer to the horse to climb on");
         return;
     }
 
@@ -1227,10 +1227,10 @@ void RideService::OnNotifyRide(const NotifyRide& acMessage) noexcept
             m_leaveSent = false;
             m_horseLost = false;
             m_boardedAt = std::chrono::steady_clock::now();
-            Hud(fmt::format("You climb on behind {}. Press E to get off.", NameOf(acMessage.DriverId)));
+            RideHud(fmt::format("You climb on behind {}. Press E to get off.", NameOf(acMessage.DriverId)));
         }
         else if (acMessage.DriverId == cLocalId)
-            Hud(fmt::format("{} climbs on behind you", NameOf(acMessage.PassengerId)));
+            RideHud(fmt::format("{} climbs on behind you", NameOf(acMessage.PassengerId)));
         break;
     }
     case RideEvent::Left:
@@ -1252,14 +1252,14 @@ void RideService::OnNotifyRide(const NotifyRide& acMessage) noexcept
             m_horseLost = false;
             m_nextBoardAllowed = std::max(m_nextBoardAllowed, std::chrono::steady_clock::now() + kBoardCooldown);
             if (acMessage.Reason == RideReason::PlayerLeft)
-                Hud(fmt::format("{} left; you get off the horse", NameOf(acMessage.DriverId)));
+                RideHud(fmt::format("{} left; you get off the horse", NameOf(acMessage.DriverId)));
             else if (acMessage.Reason == RideReason::DriverGotOff)
-                Hud(fmt::format("{} got off; so do you", NameOf(acMessage.DriverId)));
+                RideHud(fmt::format("{} got off; so do you", NameOf(acMessage.DriverId)));
             else
-                Hud("You get off the horse");
+                RideHud("You get off the horse");
         }
         else if (acMessage.DriverId == cLocalId)
-            Hud(fmt::format("{} gets off your horse", NameOf(acMessage.PassengerId)));
+            RideHud(fmt::format("{} gets off your horse", NameOf(acMessage.PassengerId)));
         break;
     }
     case RideEvent::Refused:
@@ -1274,10 +1274,10 @@ void RideService::OnNotifyRide(const NotifyRide& acMessage) noexcept
                 ReplayActivation();
             m_claim = DriverClaim{};
             if (!cGetOn)
-                Hud(RefusalText(acMessage.Reason));
+                RideHud(RefusalText(acMessage.Reason));
             break;
         }
-        Hud(RefusalText(acMessage.Reason));
+        RideHud(RefusalText(acMessage.Reason));
         break;
     case RideEvent::ClaimGranted:
         if (acMessage.PassengerId != cLocalId)

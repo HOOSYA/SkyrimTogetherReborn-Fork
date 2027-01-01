@@ -49,7 +49,7 @@ constexpr uint32_t kAlchemyPoison = 0x20000;
 // watches the key itself, while the player is in the game (no menu, console or overlay open).
 constexpr int kActivateKey = 'E';
 
-bool PlayerIsInGame() noexcept
+bool RevivePlayerIsInGame() noexcept
 {
     DWORD processId = 0;
     GetWindowThreadProcessId(GetForegroundWindow(), &processId);
@@ -368,7 +368,7 @@ void ReviveService::OnUpdate(const UpdateEvent&) noexcept
     }
 
     // A fresh press of Activate next to a downed player revives them; that press is used up.
-    if (cActivateDown && !m_activateWasDown && PlayerIsInGame() && TryReviveNearby())
+    if (cActivateDown && !m_activateWasDown && RevivePlayerIsInGame() && TryReviveNearby())
     {
         if (PlayerControls* pControls = PlayerControls::GetInstance())
         {

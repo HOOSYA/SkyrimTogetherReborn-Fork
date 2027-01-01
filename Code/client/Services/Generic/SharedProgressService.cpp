@@ -66,7 +66,7 @@ const char* NameOf(const TESForm* apForm) noexcept
     return cpName ? cpName : "";
 }
 
-void Hud(const std::string& acMessage) noexcept
+void SharedProgressHud(const std::string& acMessage) noexcept
 {
     spdlog::info("[SharedProgressService]: message: {}", acMessage);
     Utils::ShowHudMessage(String(acMessage.c_str()));
@@ -695,7 +695,7 @@ void SharedProgressService::Apply(const Incoming& acIncoming) noexcept
         if (m_receivesAll)
         {
             spdlog::info("[SharedProgressService]: received the party's progress, {} quests to bring up to date", m_finishedQuests.size() + m_runningQuests.size());
-            Hud("You caught up with your party's progress");
+            SharedProgressHud("You caught up with your party's progress");
         }
         m_asksLeft = 0;
         m_receivesAll = false;
@@ -756,7 +756,7 @@ void SharedProgressService::ApplyKey(uint32_t aFormId, const Incoming& acIncomin
 
     spdlog::info("[SharedProgressService]: got key {:X} from {}", aFormId, acIncoming.Username.c_str());
     if (!m_receivesAll)
-        Hud(fmt::format("{} found {}", acIncoming.Username.c_str(), *NameOf(pKey) ? NameOf(pKey) : "a key"));
+        SharedProgressHud(fmt::format("{} found {}", acIncoming.Username.c_str(), *NameOf(pKey) ? NameOf(pKey) : "a key"));
 }
 
 void SharedProgressService::ApplyMarker(uint32_t aFormId, uint32_t aValue) noexcept
@@ -806,7 +806,7 @@ void SharedProgressService::ApplyWord(uint32_t aFormId, const Incoming& acIncomi
 
         PlayerCharacter::Get()->AddShout(pShout);
         if (!m_receivesAll)
-            Hud(fmt::format("{} learned a word of {}", acIncoming.Username.c_str(), NameOf(pShout)));
+            SharedProgressHud(fmt::format("{} learned a word of {}", acIncoming.Username.c_str(), NameOf(pShout)));
         break;
     }
     pWord->flags |= TESForm::PLAYER_KNOWS;
@@ -822,16 +822,16 @@ void SharedProgressService::ApplyNews(const Incoming& acIncoming) const noexcept
     const SharedProgressEntry cEntry = cPayload.Entries.empty() ? SharedProgressEntry{} : cPayload.Entries.front();
 
     if (cPayload.Kind == SharedProgressKind::NewsLevel)
-        Hud(fmt::format("{} reached level {}", cpName, cEntry.Value));
+        SharedProgressHud(fmt::format("{} reached level {}", cpName, cEntry.Value));
     else if (cPayload.Kind == SharedProgressKind::NewsSpell)
-        Hud(fmt::format("{} learned {}", cpName, cpText));
+        SharedProgressHud(fmt::format("{} learned {}", cpName, cpText));
     else
     {
         // We're there with them
         const uint32_t cLocationId = m_world.GetModSystem().GetGameId(cEntry.Id);
         if (cLocationId != 0 && cLocationId == m_locationId)
             return;
-        Hud(fmt::format("{} {} {}", cpName, cPayload.Kind == SharedProgressKind::NewsEntered ? "entered" : "cleared", cpText));
+        SharedProgressHud(fmt::format("{} {} {}", cpName, cPayload.Kind == SharedProgressKind::NewsEntered ? "entered" : "cleared", cpText));
     }
 }
 

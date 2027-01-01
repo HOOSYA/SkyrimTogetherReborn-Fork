@@ -133,7 +133,7 @@ String DescribeItems(const Vector<Inventory::Entry>& acEntries) noexcept
     return json;
 }
 
-void Execute(const char* acpEvent, CefRefPtr<CefListValue> apArguments = nullptr) noexcept
+void TradeExecute(const char* acpEvent, CefRefPtr<CefListValue> apArguments = nullptr) noexcept
 {
     if (auto* pApp = World::Get().GetOverlayService().GetOverlayApp())
         pApp->ExecuteAsync(acpEvent, apArguments);
@@ -253,7 +253,7 @@ void TradeService::OnNotifyTrade(const NotifyTrade& acMessage) noexcept
         spdlog::info("[TradeService]: player {} wants to trade", acMessage.PartnerId);
         auto pArguments = CefListValue::Create();
         pArguments->SetInt(0, acMessage.PartnerId);
-        Execute("tradeInvited", pArguments);
+        TradeExecute("tradeInvited", pArguments);
         break;
     }
     case TradeEvent::Opened:
@@ -269,7 +269,7 @@ void TradeService::OnNotifyTrade(const NotifyTrade& acMessage) noexcept
         auto pArguments = CefListValue::Create();
         pArguments->SetInt(0, m_partnerId);
         pArguments->SetString(1, DescribeItems(m_tradable).c_str());
-        Execute("tradeOpened", pArguments);
+        TradeExecute("tradeOpened", pArguments);
         // Remember whether the trade opened the overlay, so it can close it again afterwards.
         m_openedOverlay = SetOverlayVisible(true);
         break;
@@ -279,7 +279,7 @@ void TradeService::OnNotifyTrade(const NotifyTrade& acMessage) noexcept
         m_partnerOfferTime = std::chrono::steady_clock::now();
         auto pArguments = CefListValue::Create();
         pArguments->SetString(0, DescribeItems(acMessage.Items.Entries).c_str());
-        Execute("tradePartnerOffer", pArguments);
+        TradeExecute("tradePartnerOffer", pArguments);
         break;
     }
     case TradeEvent::State:
@@ -288,13 +288,13 @@ void TradeService::OnNotifyTrade(const NotifyTrade& acMessage) noexcept
         auto pArguments = CefListValue::Create();
         pArguments->SetBool(0, acMessage.SelfReady);
         pArguments->SetBool(1, acMessage.PartnerReady);
-        Execute("tradeState", pArguments);
+        TradeExecute("tradeState", pArguments);
         break;
     }
     case TradeEvent::RemoveOffer:
     {
         m_handingOver = true;
-        Execute("tradeHandingOver");
+        TradeExecute("tradeHandingOver");
 
         TradeRequest request;
         const bool cRemoved = RemoveOffer(acMessage.Items);
@@ -320,7 +320,7 @@ void TradeService::OnNotifyTrade(const NotifyTrade& acMessage) noexcept
         auto pArguments = CefListValue::Create();
         pArguments->SetInt(0, static_cast<int>(acMessage.Reason));
         pArguments->SetInt(1, acMessage.PartnerId);
-        Execute("tradeClosed", pArguments);
+        TradeExecute("tradeClosed", pArguments);
         // Back to the game, unless the player had the overlay open already.
         if (cCloseOverlay)
             SetOverlayVisible(false);
@@ -347,7 +347,7 @@ void TradeService::OnDisconnected(const DisconnectedEvent&) noexcept
     auto pArguments = CefListValue::Create();
     pArguments->SetInt(0, static_cast<int>(TradeCloseReason::Disconnected));
     pArguments->SetInt(1, 0);
-    Execute("tradeClosed", pArguments);
+    TradeExecute("tradeClosed", pArguments);
     if (cCloseOverlay)
         SetOverlayVisible(false);
 }
@@ -409,7 +409,7 @@ void TradeService::SendOffer() noexcept
     json += "}";
     auto pArguments = CefListValue::Create();
     pArguments->SetString(0, json.c_str());
-    Execute("tradeMyOffer", pArguments);
+    TradeExecute("tradeMyOffer", pArguments);
 }
 
 // Hand-over step 1: take the agreed offer out of the player's inventory. Checks everything is still there first

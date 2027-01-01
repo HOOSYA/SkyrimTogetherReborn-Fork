@@ -200,13 +200,13 @@ NiPoint3 AlignForPairedIdle(Actor* apGiver, Actor* apAsker, float aDistance) noe
     return position;
 }
 
-void Execute(const char* acpEvent, CefRefPtr<CefListValue> apArguments) noexcept
+void BloodlineExecute(const char* acpEvent, CefRefPtr<CefListValue> apArguments) noexcept
 {
     if (auto* pApp = World::Get().GetOverlayService().GetOverlayApp())
         pApp->ExecuteAsync(acpEvent, apArguments);
 }
 
-void Hud(const std::string& acMessage) noexcept
+void BloodlineHud(const std::string& acMessage) noexcept
 {
     Utils::ShowHudMessage(String(acMessage));
 }
@@ -296,7 +296,7 @@ void BloodlineService::OnUpdate(const UpdateEvent&) noexcept
         m_lordBloodlinePending = false;
         if (AddSpell(PlayerCharacter::Get(), DawnguardForm(kVampireLordPower)))
         {
-            Hud("The Vampire Lord's blood awakens in you. You can now take the form of a Vampire Lord.");
+            BloodlineHud("The Vampire Lord's blood awakens in you. You can now take the form of a Vampire Lord.");
             m_nextCheck = cNow; // report the new state right away
         }
         return;
@@ -319,7 +319,7 @@ void BloodlineService::OnUpdate(const UpdateEvent&) noexcept
         spdlog::info("[BloodlineService]: local bloodline is {}", static_cast<int>(cDetected));
         auto pArguments = CefListValue::Create();
         pArguments->SetInt(0, static_cast<int>(cDetected));
-        Execute("bloodlineSelf", pArguments);
+        BloodlineExecute("bloodlineSelf", pArguments);
     }
 }
 
@@ -369,22 +369,22 @@ void BloodlineService::Ask(uint32_t aPlayerId, BloodGift aGift) noexcept
 
     if (!CanGiveBloodGift(cOther, aGift))
     {
-        Hud(fmt::format("{} can't give you {}", cName, GiftName(aGift)));
+        BloodlineHud(fmt::format("{} can't give you {}", cName, GiftName(aGift)));
         return;
     }
     if (!CanReceiveBloodGift(cSelf, aGift))
     {
         if (cSelf == Bloodline::Werewolf)
-            Hud("Your beast blood rejects it. Cure your lycanthropy first.");
+            BloodlineHud("Your beast blood rejects it. Cure your lycanthropy first.");
         else if (aGift == BloodGift::WerewolfBlood && cSelf != Bloodline::None)
-            Hud("The blood of a vampire and a werewolf don't mix. Cure your vampirism first.");
+            BloodlineHud("The blood of a vampire and a werewolf don't mix. Cure your vampirism first.");
         else
-            Hud(fmt::format("You already carry that curse; {} has nothing more to give you", cName));
+            BloodlineHud(fmt::format("You already carry that curse; {} has nothing more to give you", cName));
         return;
     }
     if (!NearbyCopyOf(aPlayerId))
     {
-        Hud(fmt::format("Stand next to {} to ask for {}", cName, GiftName(aGift)));
+        BloodlineHud(fmt::format("Stand next to {} to ask for {}", cName, GiftName(aGift)));
         return;
     }
 
@@ -394,7 +394,7 @@ void BloodlineService::Ask(uint32_t aPlayerId, BloodGift aGift) noexcept
     request.Gift = aGift;
     m_transport.Send(request);
 
-    Hud(fmt::format("You asked {} for {}", cName, GiftName(aGift)));
+    BloodlineHud(fmt::format("You asked {} for {}", cName, GiftName(aGift)));
 }
 
 void BloodlineService::Accept(uint32_t aAskerId) noexcept
@@ -407,13 +407,13 @@ void BloodlineService::Accept(uint32_t aAskerId) noexcept
 
     if (!CanGiveBloodGift(DetectLocalBloodline(), cGift))
     {
-        Hud(fmt::format("You can't give {} right now", GiftName(cGift)));
+        BloodlineHud(fmt::format("You can't give {} right now", GiftName(cGift)));
         SendDecline(aAskerId, BloodlineCloseReason::NotEligible);
         return;
     }
     if (!NearbyCopyOf(aAskerId))
     {
-        Hud(fmt::format("{} is too far away", NameOf(aAskerId)));
+        BloodlineHud(fmt::format("{} is too far away", NameOf(aAskerId)));
         SendDecline(aAskerId, BloodlineCloseReason::TooFar);
         return;
     }
@@ -457,7 +457,7 @@ void BloodlineService::OnNotifyBloodline(const NotifyBloodline& acMessage) noexc
         auto pArguments = CefListValue::Create();
         pArguments->SetInt(0, acMessage.PlayerId);
         pArguments->SetInt(1, static_cast<int>(acMessage.State));
-        Execute("bloodlineState", pArguments);
+        BloodlineExecute("bloodlineState", pArguments);
         break;
     }
     case BloodlineEvent::Asked:
@@ -465,11 +465,11 @@ void BloodlineService::OnNotifyBloodline(const NotifyBloodline& acMessage) noexc
         spdlog::info("[BloodlineService]: player {} asks for gift {}", acMessage.PlayerId, static_cast<int>(acMessage.Gift));
         m_askedBy[acMessage.PlayerId] = acMessage.Gift;
         // The answer is given in the overlay; say so in case it's closed.
-        Hud(fmt::format("{} asks you for {}. Answer in the overlay.", NameOf(acMessage.PlayerId), GiftName(acMessage.Gift)));
+        BloodlineHud(fmt::format("{} asks you for {}. Answer in the overlay.", NameOf(acMessage.PlayerId), GiftName(acMessage.Gift)));
         auto pArguments = CefListValue::Create();
         pArguments->SetInt(0, acMessage.PlayerId);
         pArguments->SetInt(1, static_cast<int>(acMessage.Gift));
-        Execute("bloodlineAsked", pArguments);
+        BloodlineExecute("bloodlineAsked", pArguments);
         break;
     }
     case BloodlineEvent::Feed: PlayFeedAnimation(acMessage.PlayerId, acMessage.TargetId, acMessage.Gift, acMessage.Form); break;
@@ -481,21 +481,21 @@ void BloodlineService::OnNotifyBloodline(const NotifyBloodline& acMessage) noexc
         switch (acMessage.Reason)
         {
         case BloodlineCloseReason::Completed:
-            Hud(acMessage.Gift == BloodGift::WerewolfBlood ? fmt::format("You shared your blood with {}", cName) : fmt::format("You bit {}", cName));
+            BloodlineHud(acMessage.Gift == BloodGift::WerewolfBlood ? fmt::format("You shared your blood with {}", cName) : fmt::format("You bit {}", cName));
             break;
-        case BloodlineCloseReason::Declined: Hud(fmt::format("{} turned you down", cName)); break;
-        case BloodlineCloseReason::Cancelled: Hud(fmt::format("{} withdrew their request", cName)); break;
-        case BloodlineCloseReason::Expired: Hud(fmt::format("The request between you and {} expired", cName)); break;
-        case BloodlineCloseReason::Disconnected: Hud(fmt::format("{} left", cName)); break;
-        case BloodlineCloseReason::NotEligible: Hud(fmt::format("{} can't be shared between you and {} right now", GiftName(acMessage.Gift), cName)); break;
-        case BloodlineCloseReason::TooFar: Hud(fmt::format("You were too far from {}", cName)); break;
+        case BloodlineCloseReason::Declined: BloodlineHud(fmt::format("{} turned you down", cName)); break;
+        case BloodlineCloseReason::Cancelled: BloodlineHud(fmt::format("{} withdrew their request", cName)); break;
+        case BloodlineCloseReason::Expired: BloodlineHud(fmt::format("The request between you and {} expired", cName)); break;
+        case BloodlineCloseReason::Disconnected: BloodlineHud(fmt::format("{} left", cName)); break;
+        case BloodlineCloseReason::NotEligible: BloodlineHud(fmt::format("{} can't be shared between you and {} right now", GiftName(acMessage.Gift), cName)); break;
+        case BloodlineCloseReason::TooFar: BloodlineHud(fmt::format("You were too far from {}", cName)); break;
         default: break;
         }
         auto pArguments = CefListValue::Create();
         pArguments->SetInt(0, static_cast<int>(acMessage.Reason));
         pArguments->SetInt(1, acMessage.PlayerId);
         pArguments->SetInt(2, static_cast<int>(acMessage.Gift));
-        Execute("bloodlineClosed", pArguments);
+        BloodlineExecute("bloodlineClosed", pArguments);
         break;
     }
     default: break;
@@ -511,7 +511,7 @@ void BloodlineService::ApplyGift(uint32_t aGiverId, BloodGift aGift) noexcept
 
     if (!CanReceiveBloodGift(cSelf, aGift))
     {
-        Hud(fmt::format("{}'s gift has no hold on you", cName));
+        BloodlineHud(fmt::format("{}'s gift has no hold on you", cName));
         return;
     }
 
@@ -521,14 +521,14 @@ void BloodlineService::ApplyGift(uint32_t aGiverId, BloodGift aGift) noexcept
     case BloodGift::VampireBite:
         applied = GiveSpell(pPlayer, TESForm::GetById(kSanguinareVampiris));
         if (applied)
-            Hud(fmt::format("{} bit you. You have contracted Sanguinare Vampiris; in three days you will become a vampire.", cName));
+            BloodlineHud(fmt::format("{} bit you. You have contracted Sanguinare Vampiris; in three days you will become a vampire.", cName));
         break;
     case BloodGift::VampireLordBite:
         if (cSelf == Bloodline::Vampire)
         {
             applied = AddSpell(pPlayer, DawnguardForm(kVampireLordPower));
             if (applied)
-                Hud(fmt::format("{} shared the blood of a Vampire Lord. You can now take the form of a Vampire Lord.", cName));
+                BloodlineHud(fmt::format("{} shared the blood of a Vampire Lord. You can now take the form of a Vampire Lord.", cName));
         }
         else
         {
@@ -537,14 +537,14 @@ void BloodlineService::ApplyGift(uint32_t aGiverId, BloodGift aGift) noexcept
             {
                 m_lordBloodlinePending = true;
                 m_checksWithoutDisease = 0;
-                Hud(fmt::format("{}, a Vampire Lord, bit you. You have contracted Sanguinare Vampiris; once you turn, the Lord's power is yours.", cName));
+                BloodlineHud(fmt::format("{}, a Vampire Lord, bit you. You have contracted Sanguinare Vampiris; once you turn, the Lord's power is yours.", cName));
             }
         }
         break;
     case BloodGift::WerewolfBlood:
         applied = AddSpell(pPlayer, TESForm::GetById(kBeastForm));
         if (applied)
-            Hud(fmt::format("You drank {}'s blood. The beast blood is yours: you can now use Beast Form.", cName));
+            BloodlineHud(fmt::format("You drank {}'s blood. The beast blood is yours: you can now use Beast Form.", cName));
         break;
     default: break;
     }
@@ -552,7 +552,7 @@ void BloodlineService::ApplyGift(uint32_t aGiverId, BloodGift aGift) noexcept
     if (!applied)
     {
         spdlog::error("[BloodlineService]: could not apply gift {} (is Dawnguard loaded?)", static_cast<int>(aGift));
-        Hud("Nothing happened. (The spell couldn't be found; Vampire Lords need Dawnguard.)");
+        BloodlineHud("Nothing happened. (The spell couldn't be found; Vampire Lords need Dawnguard.)");
     }
 
     m_nextCheck = {}; // report the change on the next frame
@@ -656,7 +656,7 @@ void BloodlineService::PlayFeedAnimation(uint32_t aGiverId, uint32_t aAskerId, B
         {
             m_pendingIdles.push_back({aGiverId, kGiveIdle, cNow, false});
             if (aGiverId == m_transport.GetLocalPlayerId())
-                Hud("Take your beast form first for the full blood ritual.");
+                BloodlineHud("Take your beast form first for the full blood ritual.");
         }
         m_pendingIdles.push_back({aAskerId, kDrinkIdle, cNow + kReactionDelay, false});
     }

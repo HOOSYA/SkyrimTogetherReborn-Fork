@@ -61,14 +61,14 @@ void StopEmote(Actor* apActor) noexcept
         SendEvent(apActor, cpEvent);
 }
 
-void Execute(const char* acpEvent, CefRefPtr<CefListValue> apArguments = nullptr) noexcept
+void EmoteExecute(const char* acpEvent, CefRefPtr<CefListValue> apArguments = nullptr) noexcept
 {
     if (auto* pApp = World::Get().GetOverlayService().GetOverlayApp())
         pApp->ExecuteAsync(acpEvent, apArguments ? apArguments : CefListValue::Create());
 }
 
 // The game window has focus and nothing is open on top of the game (overlay, console, menus).
-bool PlayerIsInGame() noexcept
+bool EmotePlayerIsInGame() noexcept
 {
     DWORD processId = 0;
     GetWindowThreadProcessId(GetForegroundWindow(), &processId);
@@ -85,7 +85,7 @@ bool KeyDown(int aKey) noexcept
     return (GetAsyncKeyState(aKey) & 0x8000) != 0;
 }
 
-bool IsOnMount(const Actor* apActor) noexcept
+bool EmoteIsOnMount(const Actor* apActor) noexcept
 {
     const void* cpFunction = apActor ? World::Get().ctx().at<PapyrusService>().Get("Actor", "IsOnMount") : nullptr;
     if (!cpFunction)
@@ -237,7 +237,7 @@ void EmoteService::OnUpdate(const UpdateEvent&) noexcept
     if (m_wheelOpen && !m_world.GetOverlayService().GetActive())
     {
         m_wheelOpen = false;
-        Execute("emoteWheelClose");
+        EmoteExecute("emoteWheelClose");
     }
 
     if (m_wheelOpen)
@@ -247,12 +247,12 @@ void EmoteService::OnUpdate(const UpdateEvent&) noexcept
             // The overlay answers with emotePlay (cursor over an emote), emoteStop (over the center) or
             // emoteWheelClose (nothing).
             m_releaseSent = true;
-            Execute("emoteWheelRelease");
+            EmoteExecute("emoteWheelRelease");
         }
         else if (cPressed)
             CloseWheel();
     }
-    else if (cPressed && PlayerIsInGame())
+    else if (cPressed && EmotePlayerIsInGame())
         OpenWheel();
 
     PlayPendingEmote();
@@ -283,14 +283,14 @@ void EmoteService::OpenWheel() noexcept
     pArguments->SetString(2, m_pPose ? m_pPose->Event : "");
 
     // The wheel goes up before the overlay is active, so the overlay shows the wheel and not its menus and chat.
-    Execute("emoteWheelOpen", pArguments);
+    EmoteExecute("emoteWheelOpen", pArguments);
     InputService::SetOverlayActive(true);
 
     m_wheelOpen = m_world.GetOverlayService().GetActive();
     m_wheelOpened = std::chrono::steady_clock::now();
     m_releaseSent = false;
     if (!m_wheelOpen)
-        Execute("emoteWheelClose");
+        EmoteExecute("emoteWheelClose");
 }
 
 void EmoteService::CloseWheel() noexcept
@@ -298,7 +298,7 @@ void EmoteService::CloseWheel() noexcept
     if (!m_wheelOpen)
         return;
     m_wheelOpen = false;
-    Execute("emoteWheelClose");
+    EmoteExecute("emoteWheelClose");
     InputService::SetOverlayActive(false);
 }
 
@@ -311,7 +311,7 @@ void EmoteService::Play(const String& acEvent) noexcept
     if (!cpEmote || !pPlayer)
         return;
 
-    if (IsOnMount(pPlayer) || RideService::IsSeated(pPlayer->formID))
+    if (EmoteIsOnMount(pPlayer) || RideService::IsSeated(pPlayer->formID))
     {
         Utils::ShowHudMessage("You can't emote on a horse");
         return;
@@ -417,7 +417,7 @@ void EmoteService::UpdateLocalEmote() noexcept
     const bool cStartedMoving = moving && !m_moveKeyWasDown;
     m_moveKeyWasDown = moving;
 
-    if (!cStartedMoving || std::chrono::steady_clock::now() - m_poseStart < kPoseGrace || !PlayerIsInGame())
+    if (!cStartedMoving || std::chrono::steady_clock::now() - m_poseStart < kPoseGrace || !EmotePlayerIsInGame())
         return;
 
     Stop();

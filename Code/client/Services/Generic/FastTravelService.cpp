@@ -41,19 +41,19 @@ constexpr auto kPlaceBesideTimeout = 20s;
 // When to check where a join left us.
 constexpr auto kJoinCheckDelay = 6s;
 
-void Hud(const std::string& acMessage) noexcept
+void FastTravelHud(const std::string& acMessage) noexcept
 {
     Utils::ShowHudMessage(String(acMessage));
 }
 
-void Execute(const char* acpEvent, CefRefPtr<CefListValue> apArguments) noexcept
+void FastTravelExecute(const char* acpEvent, CefRefPtr<CefListValue> apArguments) noexcept
 {
     if (auto* pApp = World::Get().GetOverlayService().GetOverlayApp())
         pApp->ExecuteAsync(acpEvent, apArguments);
 }
 
 // The game window has focus and nothing is open on top of the game (overlay, console, menus).
-bool PlayerIsInGame() noexcept
+bool FastTravelPlayerIsInGame() noexcept
 {
     DWORD processId = 0;
     GetWindowThreadProcessId(GetForegroundWindow(), &processId);
@@ -65,7 +65,7 @@ bool PlayerIsInGame() noexcept
     return pUI && pUI->numPausesGame == 0 && !pUI->modal && !pUI->GetMenuOpen("Console") && !pUI->IsUnpausedMenuOpen();
 }
 
-bool IsOnMount(const Actor* apActor) noexcept
+bool FastTravelIsOnMount(const Actor* apActor) noexcept
 {
     const void* cpFunction = apActor ? World::Get().ctx().at<PapyrusService>().Get("Actor", "IsOnMount") : nullptr;
     if (!cpFunction)
@@ -172,14 +172,14 @@ void FastTravelService::OnUpdate(const UpdateEvent&) noexcept
 
     if (cNow >= m_pending.Expiry)
     {
-        Hud(fmt::format("The offer to join {} expired", m_pending.Name.c_str()));
+        FastTravelHud(fmt::format("The offer to join {} expired", m_pending.Name.c_str()));
         Close("expired");
         return;
     }
 
     const bool cJoin = KeyPressed(kJoinKey, m_joinWasDown);
     const bool cDecline = KeyPressed(kDeclineKey, m_declineWasDown);
-    if (!PlayerIsInGame())
+    if (!FastTravelPlayerIsInGame())
         return;
     if (cJoin)
         Join(m_pending.PlayerId);
@@ -209,13 +209,13 @@ void FastTravelService::OnNotifyFastTravel(const NotifyFastTravel& acMessage) no
 
     spdlog::info("[FastTravelService]: player {} ({}) fast traveled to '{}', offering to join", acMessage.PlayerId, m_pending.Name.c_str(), m_pending.Destination.c_str());
 
-    Hud(fmt::format("{} fast traveled to {}. Join them? Press Y to join, N to decline, or answer in the overlay.", m_pending.Name.c_str(), m_pending.Destination.c_str()));
+    FastTravelHud(fmt::format("{} fast traveled to {}. Join them? Press Y to join, N to decline, or answer in the overlay.", m_pending.Name.c_str(), m_pending.Destination.c_str()));
 
     auto pArguments = CefListValue::Create();
     pArguments->SetInt(0, acMessage.PlayerId);
     pArguments->SetString(1, m_pending.Name.c_str());
     pArguments->SetString(2, m_pending.Destination.c_str());
-    Execute("fastTravelInvite", pArguments);
+    FastTravelExecute("fastTravelInvite", pArguments);
 }
 
 void FastTravelService::Join(uint32_t aPlayerId) noexcept
@@ -231,19 +231,19 @@ void FastTravelService::Join(uint32_t aPlayerId) noexcept
     if (pPlayer->IsInCombat())
     {
         spdlog::info("[FastTravelService]: join refused, in combat");
-        Hud(fmt::format("You can't join {} while in combat", m_pending.Name.c_str()));
+        FastTravelHud(fmt::format("You can't join {} while in combat", m_pending.Name.c_str()));
         return;
     }
-    if (IsOnMount(pPlayer) || m_world.GetRideService().IsLocalPassenger())
+    if (FastTravelIsOnMount(pPlayer) || m_world.GetRideService().IsLocalPassenger())
     {
         spdlog::info("[FastTravelService]: join refused, mounted");
-        Hud(fmt::format("Get off your horse to join {}", m_pending.Name.c_str()));
+        FastTravelHud(fmt::format("Get off your horse to join {}", m_pending.Name.c_str()));
         return;
     }
 
     spdlog::info("[FastTravelService]: joining player {} ({}) at '{}', from ({:.0f}, {:.0f}, {:.0f})", aPlayerId, m_pending.Name.c_str(), m_pending.Destination.c_str(), pPlayer->position.x,
                  pPlayer->position.y, pPlayer->position.z);
-    Hud(fmt::format("Joining {} at {}", m_pending.Name.c_str(), m_pending.Destination.c_str()));
+    FastTravelHud(fmt::format("Joining {} at {}", m_pending.Name.c_str(), m_pending.Destination.c_str()));
 
     // The player list's "teleport to player": the server answers with where they are now, and we go there.
     TeleportRequest request{};
@@ -263,7 +263,7 @@ void FastTravelService::Decline(uint32_t aPlayerId) noexcept
         return;
 
     spdlog::info("[FastTravelService]: declined to join player {} ({})", aPlayerId, m_pending.Name.c_str());
-    Hud(fmt::format("You stay here; {} travels on alone", m_pending.Name.c_str()));
+    FastTravelHud(fmt::format("You stay here; {} travels on alone", m_pending.Name.c_str()));
     Close("declined");
 }
 
@@ -272,7 +272,7 @@ void FastTravelService::Close(const char* acpReason) noexcept
     auto pArguments = CefListValue::Create();
     pArguments->SetInt(0, m_pending.PlayerId);
     pArguments->SetString(1, acpReason);
-    Execute("fastTravelClosed", pArguments);
+    FastTravelExecute("fastTravelClosed", pArguments);
     m_pending = {};
 }
 
