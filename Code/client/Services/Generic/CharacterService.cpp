@@ -1965,6 +1965,13 @@ void CharacterService::RunLocalUpdates() const noexcept
         if (pActor->IsDead())
             continue;
 
+        // Staggers, knockdowns and getting back up are Havok-ragdoll-driven too, same as a corpse: streaming the
+        // ragdoll's jitter as movement is what makes a remote actor appear to slide/run while still lying down.
+        // Skipping it here means their position is stale until the next snapshot after they're back on their feet,
+        // which the regular periodic full snapshot (below) already catches up on for every other skipped actor.
+        if (pActor->actorState.IsRagdolled())
+            continue;
+
         if (!cIsDue && !RideService::IsPriorityActor(pActor->formID))
             continue;
 
