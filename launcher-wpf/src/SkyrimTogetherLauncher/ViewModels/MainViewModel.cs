@@ -14,7 +14,7 @@ namespace SkyrimTogetherLauncher.ViewModels;
 
 public partial class MainViewModel : ObservableObject
 {
-    public const string CurrentVersion = "0.3.0";
+    public const string CurrentVersion = "0.4.0";
     private const string RepoOwnerSlashName = "HOOSYA/SkyrimTogetherReborn-Fork";
     private const string LauncherTagPrefix = "launcher-v";
     private const string StrTagPrefix = "skyrimx-v";
@@ -109,20 +109,11 @@ public partial class MainViewModel : ObservableObject
     private bool isEditingNexusKey = true;
 
     [ObservableProperty]
-    private string modsStatus = "Введи свой API-ключ Nexus (бесплатный, из настроек аккаунта), чтобы увидеть моды.";
+    private string modsStatus = "Введи свой API-ключ Nexus (бесплатный, из настроек аккаунта), чтобы скачивать моды кнопкой «Mod Manager Download» на вкладке NEXUS.";
 
-    [ObservableProperty]
-    private bool isLoadingMods;
-
-    [ObservableProperty]
-    private NexusMod? selectedMod;
-
-    [ObservableProperty]
-    private string modLookupInput = "";
-
-    public ObservableCollection<NexusMod> Mods { get; } = [];
-    public ObservableCollection<NexusFile> SelectedModFiles { get; } = [];
     public ObservableCollection<InstalledModItem> InstalledMods { get; } = [];
+    public ObservableCollection<DiagnosticFileItem> CrashDumps { get; } = [];
+    public ObservableCollection<DiagnosticFileItem> LauncherLogs { get; } = [];
 
     // Mirrors every setting in STServer.ini so the "Сервер" tab can edit it directly instead of
     // the user hand-editing the file. Section is a display-only group label; ini lookups only
@@ -210,6 +201,8 @@ public partial class MainViewModel : ObservableObject
 
     private void RefreshDependencyState()
     {
+        RefreshDiagnostics();
+
         if (string.IsNullOrWhiteSpace(GameRoot) || !Directory.Exists(GameRoot))
         {
             IsSkseInstalled = false;
@@ -224,6 +217,40 @@ public partial class MainViewModel : ObservableObject
         _serverManager = new ServerManager(GameRoot);
         LoadServerSettings();
         RefreshInstalledMods();
+    }
+
+    [RelayCommand]
+    private void RefreshDiagnostics()
+    {
+        CrashDumps.Clear();
+        foreach (var dump in DiagnosticsService.GetCrashDumps(GameRoot))
+            CrashDumps.Add(dump);
+
+        LauncherLogs.Clear();
+        foreach (var log in DiagnosticsService.GetLauncherLogFiles())
+            LauncherLogs.Add(log);
+    }
+
+    [RelayCommand]
+    private void OpenCrashDumpsFolder()
+    {
+        if (string.IsNullOrWhiteSpace(GameRoot))
+        {
+            StatusMessage = "Сначала укажи папку игры.";
+            return;
+        }
+
+        DiagnosticsService.OpenFolder(GameRoot);
+    }
+
+    [RelayCommand]
+    private void OpenLauncherLogsFolder() => DiagnosticsService.OpenFolder(DiagnosticsService.LauncherLogDirectory);
+
+    [RelayCommand]
+    private void CopyDiagnosticPath(DiagnosticFileItem item)
+    {
+        System.Windows.Clipboard.SetText(item.FullPath);
+        StatusMessage = $"Путь скопирован: {item.FullPath}";
     }
 
     [RelayCommand]
@@ -427,6 +454,47 @@ public partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private void OpenRaceMenuDownloadPage()
+    {
+        DependencyInstaller.OpenRaceMenuDownloadPage();
+        StatusMessage = "Скачай архив RaceMenu со страницы в браузере, затем нажми «Установить из файла».";
+    }
+
+    /// <summary>
+    /// Optional - only the RaceMenu-look-sharing co-op feature needs it, unlike SKSE/Address
+    /// Library which the game won't even start without. Mirrors InstallAddressLibraryFromFile
+    /// exactly (trackInManifest: false - it's a dependency, not a mod the user should toggle).
+    /// </summary>
+    [RelayCommand]
+    private void InstallRaceMenuFromFile()
+    {
+        if (string.IsNullOrWhiteSpace(GameRoot))
+        {
+            StatusMessage = "Сначала укажи папку игры.";
+            return;
+        }
+
+        var dialog = new OpenFileDialog { Title = "Выбери скачанный архив RaceMenu", Filter = "Архивы (*.7z;*.zip;*.rar)|*.7z;*.zip;*.rar" };
+        if (dialog.ShowDialog() != true)
+            return;
+
+        try
+        {
+            StatusMessage = _dependencyInstaller.InstallModArchive(dialog.FileName, GameRoot, trackInManifest: false)
+                ? "RaceMenu установлен."
+                : "Установка отменена.";
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            StatusMessage = $"Не удалось установить RaceMenu: {ex.Message}";
+        }
+        finally
+        {
+            RefreshDependencyState();
+        }
+    }
+
+    [RelayCommand]
     private void StartServer()
     {
         try
@@ -595,8 +663,7 @@ public partial class MainViewModel : ObservableObject
             _settings.NexusApiKey = NexusApiKey;
             _settings.Save();
 
-            ModsStatus = $"Подключено как {user.Name}{(user.IsPremium ? " (Premium)" : "")}.";
-            await LoadTrendingModsAsync();
+            ModsStatus = $"Подключено как {user.Name}{(user.IsPremium ? " (Premium)" : "")}. Теперь кнопка «Mod Manager Download» на вкладке NEXUS скачивает мод прямо в лаунчер.";
         }
         catch (NexusApiException ex)
         {
@@ -606,121 +673,15 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
-    [RelayCommand]
-    private async Task LoadTrendingModsAsync() => await LoadModsAsync(_nexusClient.GetTrendingAsync);
-
-    [RelayCommand]
-    private async Task LoadLatestAddedModsAsync() => await LoadModsAsync(_nexusClient.GetLatestAddedAsync);
-
-    [RelayCommand]
-    private async Task LoadLatestUpdatedModsAsync() => await LoadModsAsync(_nexusClient.GetLatestUpdatedAsync);
-
-    private async Task LoadModsAsync(Func<CancellationToken, Task<List<NexusMod>>> fetch)
+    /// <summary>
+    /// Mirrors a mod-install message into the persistent bottom status bar too (StatusMessage),
+    /// not just the Mods tab's own ModsStatus line - so a download/install triggered from the
+    /// NEXUS tab still shows its progress bar and result after switching tabs.
+    /// </summary>
+    private void SetModsStatus(string message)
     {
-        if (!IsNexusConnected)
-        {
-            ModsStatus = "Сначала подключи Nexus API-ключ.";
-            return;
-        }
-
-        IsLoadingMods = true;
-        Mods.Clear();
-        SelectedModFiles.Clear();
-        SelectedMod = null;
-        try
-        {
-            var mods = await fetch(CancellationToken.None);
-            foreach (var mod in mods)
-                Mods.Add(mod);
-            ModsStatus = $"Нашёл {mods.Count} модов.";
-        }
-        catch (NexusApiException ex)
-        {
-            ModsStatus = ex.Message;
-        }
-        catch (HttpRequestException ex)
-        {
-            ModsStatus = $"Ошибка сети: {ex.Message}";
-        }
-        finally
-        {
-            IsLoadingMods = false;
-        }
-    }
-
-    partial void OnSelectedModChanged(NexusMod? value) => _ = LoadSelectedModFilesAsync(value);
-
-    private async Task LoadSelectedModFilesAsync(NexusMod? mod)
-    {
-        SelectedModFiles.Clear();
-        if (mod is null)
-            return;
-
-        try
-        {
-            var files = await _nexusClient.GetFilesAsync(mod.ModId, CancellationToken.None);
-            foreach (var file in files)
-                SelectedModFiles.Add(file);
-        }
-        catch (NexusApiException ex)
-        {
-            ModsStatus = ex.Message;
-        }
-    }
-
-    [RelayCommand]
-    private void OpenModPage(NexusMod mod) =>
-        Process.Start(new ProcessStartInfo(NexusApiClient.BuildModPageUrl(mod.ModId)) { UseShellExecute = true });
-
-    [RelayCommand]
-    private async Task InstallModFileAsync(NexusFile file)
-    {
-        if (SelectedMod is null || string.IsNullOrWhiteSpace(GameRoot))
-        {
-            ModsStatus = "Сначала укажи папку игры в Настройках.";
-            return;
-        }
-
-        if (!IsNexusPremium)
-        {
-            ModsStatus = "Без Premium — нажми зелёную кнопку «Mod Manager Download» (не «Manual») на странице мода, лаунчер подхватит скачивание сам.";
-            OpenModPage(SelectedMod);
-            return;
-        }
-
-        // Captured up front - SelectedMod can change while this await is queued behind another
-        // install, and the message/manifest entry should still name the mod that was clicked.
-        var modId = SelectedMod.ModId;
-        var modName = SelectedMod.Name;
-        var tempFile = Path.Combine(Path.GetTempPath(), $"nexus-mod-{Guid.NewGuid():N}-{file.FileName}");
-
-        if (_installSemaphore.CurrentCount == 0)
-            ModsStatus = $"«{modName}» встал в очередь — сейчас ставится другой мод...";
-        await _installSemaphore.WaitAsync();
-        try
-        {
-            ModsStatus = $"Скачиваю {file.Name}...";
-            var downloadUrl = await _nexusClient.GetDownloadLinkAsync(modId, file.FileId, null, null, CancellationToken.None);
-            await _dependencyInstaller.DownloadFileAsync(downloadUrl, tempFile, null, CancellationToken.None);
-            ModsStatus = _dependencyInstaller.InstallModArchive(tempFile, GameRoot, modName)
-                ? $"Мод «{modName}» установлен."
-                : "Установка отменена.";
-        }
-        catch (NexusApiException ex)
-        {
-            ModsStatus = ex.Message;
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
-        {
-            ModsStatus = $"Не удалось установить «{modName}»: {ex.Message}";
-        }
-        finally
-        {
-            if (File.Exists(tempFile))
-                File.Delete(tempFile);
-            RefreshInstalledMods();
-            _installSemaphore.Release();
-        }
+        ModsStatus = message;
+        StatusMessage = message;
     }
 
     [RelayCommand]
@@ -736,89 +697,32 @@ public partial class MainViewModel : ObservableObject
         if (dialog.ShowDialog() != true)
             return;
 
+        IsInstalling = true;
+        InstallProgress = 0;
         if (_installSemaphore.CurrentCount == 0)
-            ModsStatus = "Встал в очередь — сейчас ставится другой мод...";
+            SetModsStatus("Встал в очередь — сейчас ставится другой мод...");
         await _installSemaphore.WaitAsync();
         try
         {
-            ModsStatus = _dependencyInstaller.InstallModArchive(dialog.FileName, GameRoot)
+            // No download phase for a local file - jump straight to "done downloading" so the
+            // progress bar doesn't just sit at 0% while extraction (which has no fine-grained
+            // progress of its own) runs.
+            InstallProgress = 1;
+            SetModsStatus("Устанавливаю...");
+            SetModsStatus(_dependencyInstaller.InstallModArchive(dialog.FileName, GameRoot)
                 ? "Мод установлен из файла."
-                : "Установка отменена.";
+                : "Установка отменена.");
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            ModsStatus = $"Не удалось установить: {ex.Message}";
+            SetModsStatus($"Не удалось установить: {ex.Message}");
         }
         finally
         {
             RefreshInstalledMods();
             _installSemaphore.Release();
+            IsInstalling = false;
         }
-    }
-
-    /// <summary>
-    /// The official API's trending/latest_added/latest_updated endpoints are fixed-length lists
-    /// (no paging, no search) - this is the only way to reach an arbitrary mod through them.
-    /// Accepts a bare numeric id or any nexusmods.com mod page URL.
-    /// </summary>
-    [RelayCommand]
-    private async Task LookupModAsync()
-    {
-        if (!IsNexusConnected)
-        {
-            ModsStatus = "Сначала подключи Nexus API-ключ.";
-            return;
-        }
-
-        var modId = ParseModId(ModLookupInput);
-        if (modId is null)
-        {
-            ModsStatus = "Не распознал ссылку или ID мода.";
-            return;
-        }
-
-        IsLoadingMods = true;
-        try
-        {
-            var mod = await _nexusClient.GetModAsync(modId.Value, CancellationToken.None);
-            var existing = Mods.FirstOrDefault(m => m.ModId == mod.ModId);
-            if (existing is not null)
-                Mods.Remove(existing);
-            Mods.Insert(0, mod);
-            SelectedMod = mod;
-            ModsStatus = $"Найден мод «{mod.Name}».";
-        }
-        catch (NexusApiException ex)
-        {
-            ModsStatus = ex.Message;
-        }
-        catch (HttpRequestException ex)
-        {
-            ModsStatus = $"Ошибка сети: {ex.Message}";
-        }
-        finally
-        {
-            IsLoadingMods = false;
-        }
-    }
-
-    private static int? ParseModId(string input)
-    {
-        input = input.Trim();
-        if (input.Length == 0)
-            return null;
-
-        if (int.TryParse(input, out var plainId))
-            return plainId;
-
-        if (Uri.TryCreate(input, UriKind.Absolute, out var uri))
-        {
-            var match = System.Text.RegularExpressions.Regex.Match(uri.AbsolutePath, @"/mods/(\d+)");
-            if (match.Success && int.TryParse(match.Groups[1].Value, out var urlId))
-                return urlId;
-        }
-
-        return null;
     }
 
     /// <summary>
@@ -861,12 +765,14 @@ public partial class MainViewModel : ObservableObject
         SelectedTab = 3;
         var tempFile = Path.Combine(Path.GetTempPath(), $"nexus-mod-{Guid.NewGuid():N}.archive");
 
+        IsInstalling = true;
+        InstallProgress = 0;
         if (_installSemaphore.CurrentCount == 0)
-            ModsStatus = $"Мод (id {modId}) встал в очередь — сейчас ставится другой...";
+            SetModsStatus($"Мод (id {modId}) встал в очередь — сейчас ставится другой...");
         await _installSemaphore.WaitAsync();
         try
         {
-            ModsStatus = $"Скачиваю мод по ссылке с Nexus (id {modId})...";
+            SetModsStatus($"Скачиваю мод по ссылке с Nexus (id {modId})...");
             string modName;
             try
             {
@@ -878,18 +784,25 @@ public partial class MainViewModel : ObservableObject
             }
 
             var downloadUrl = await _nexusClient.GetDownloadLinkAsync(modId, fileId, key, expires, CancellationToken.None);
-            await _dependencyInstaller.DownloadFileAsync(downloadUrl, tempFile, null, CancellationToken.None);
-            ModsStatus = _dependencyInstaller.InstallModArchive(tempFile, GameRoot, modName)
+            var progress = new Progress<double>(p => InstallProgress = p);
+            await _dependencyInstaller.DownloadFileAsync(downloadUrl, tempFile, progress, CancellationToken.None);
+
+            // Extraction below has no fine-grained progress of its own - the download is the
+            // slow part, so once it's done just show the bar as full rather than leaving it at
+            // whatever percentage the last reported chunk happened to land on.
+            InstallProgress = 1;
+            SetModsStatus($"Устанавливаю «{modName}»...");
+            SetModsStatus(_dependencyInstaller.InstallModArchive(tempFile, GameRoot, modName)
                 ? $"Мод «{modName}» установлен."
-                : "Установка отменена.";
+                : "Установка отменена.");
         }
         catch (NexusApiException ex)
         {
-            ModsStatus = ex.Message;
+            SetModsStatus(ex.Message);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            ModsStatus = $"Не удалось установить мод (id {modId}): {ex.Message}";
+            SetModsStatus($"Не удалось установить мод (id {modId}): {ex.Message}");
         }
         finally
         {
@@ -897,6 +810,7 @@ public partial class MainViewModel : ObservableObject
                 File.Delete(tempFile);
             RefreshInstalledMods();
             _installSemaphore.Release();
+            IsInstalling = false;
         }
     }
 }

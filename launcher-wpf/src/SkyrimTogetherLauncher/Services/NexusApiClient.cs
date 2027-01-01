@@ -7,22 +7,7 @@ namespace SkyrimTogetherLauncher.Services;
 
 public sealed record NexusMod(
     [property: JsonPropertyName("mod_id")] int ModId,
-    [property: JsonPropertyName("name")] string? Name,
-    [property: JsonPropertyName("summary")] string? Summary,
-    [property: JsonPropertyName("author")] string? Author,
-    [property: JsonPropertyName("picture_url")] string? PictureUrl,
-    [property: JsonPropertyName("endorsement_count")] int EndorsementCount);
-
-public sealed record NexusFile(
-    [property: JsonPropertyName("file_id")] long FileId,
-    [property: JsonPropertyName("name")] string? Name,
-    [property: JsonPropertyName("file_name")] string? FileName,
-    [property: JsonPropertyName("version")] string? Version,
-    [property: JsonPropertyName("size_kb")] long SizeKb,
-    [property: JsonPropertyName("category_name")] string? CategoryName);
-
-public sealed record NexusFilesResponse(
-    [property: JsonPropertyName("files")] List<NexusFile> Files);
+    [property: JsonPropertyName("name")] string? Name);
 
 public sealed record NexusDownloadLink(
     [property: JsonPropertyName("URI")] string Uri);
@@ -61,27 +46,6 @@ public sealed class NexusApiClient
         return user ?? throw new NexusApiException("Не удалось разобрать ответ Nexus.");
     }
 
-    public Task<List<NexusMod>> GetTrendingAsync(CancellationToken cancellationToken) =>
-        GetModListAsync("trending", cancellationToken);
-
-    public Task<List<NexusMod>> GetLatestAddedAsync(CancellationToken cancellationToken) =>
-        GetModListAsync("latest_added", cancellationToken);
-
-    public Task<List<NexusMod>> GetLatestUpdatedAsync(CancellationToken cancellationToken) =>
-        GetModListAsync("latest_updated", cancellationToken);
-
-    private async Task<List<NexusMod>> GetModListAsync(string endpoint, CancellationToken cancellationToken)
-    {
-        using var response = await _http.SendAsync(
-            CreateRequest($"{BaseUrl}/games/{GameDomain}/mods/{endpoint}.json"), cancellationToken);
-
-        if (!response.IsSuccessStatusCode)
-            throw new NexusApiException($"Nexus вернул ошибку ({(int)response.StatusCode}) на список модов.");
-
-        var mods = await response.Content.ReadFromJsonAsync<List<NexusMod>>(cancellationToken: cancellationToken);
-        return mods ?? [];
-    }
-
     public async Task<NexusMod> GetModAsync(int modId, CancellationToken cancellationToken)
     {
         using var response = await _http.SendAsync(
@@ -92,18 +56,6 @@ public sealed class NexusApiClient
 
         var mod = await response.Content.ReadFromJsonAsync<NexusMod>(cancellationToken: cancellationToken);
         return mod ?? throw new NexusApiException("Не удалось разобрать ответ Nexus.");
-    }
-
-    public async Task<List<NexusFile>> GetFilesAsync(int modId, CancellationToken cancellationToken)
-    {
-        using var response = await _http.SendAsync(
-            CreateRequest($"{BaseUrl}/games/{GameDomain}/mods/{modId}/files.json"), cancellationToken);
-
-        if (!response.IsSuccessStatusCode)
-            throw new NexusApiException($"Не удалось получить список файлов мода ({(int)response.StatusCode}).");
-
-        var payload = await response.Content.ReadFromJsonAsync<NexusFilesResponse>(cancellationToken: cancellationToken);
-        return payload?.Files ?? [];
     }
 
     /// <summary>
@@ -128,7 +80,4 @@ public sealed class NexusApiClient
         var link = links?.FirstOrDefault() ?? throw new NexusApiException("Nexus не прислал ссылку на скачивание.");
         return link.Uri;
     }
-
-    public static string BuildModPageUrl(int modId) =>
-        $"https://www.nexusmods.com/{GameDomain}/mods/{modId}";
 }
