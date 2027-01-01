@@ -97,12 +97,13 @@ BSPointerHandle<Projectile>* TP_MAKE_THISCALL(HookLaunch, BSPointerHandle<Projec
 
     auto result = TiltedPhoques::ThisCall(RealLaunch, apThis, arData);
 
-    TP_ASSERT(result, "No projectile handle returned.");
-
-    TESObjectREFR* pObject = TESObjectREFR::GetByHandle(result->handle.iBits);
-    Projectile* pProjectile = Cast<Projectile>(pObject);
-
-    TP_ASSERT(pProjectile, "No projectile found.");
+    // The launch can fail, and then there is nothing to sync
+    Projectile* pProjectile = result ? Cast<Projectile>(TESObjectREFR::GetByHandle(result->handle.iBits)) : nullptr;
+    if (!pProjectile)
+    {
+        spdlog::warn("No projectile found after a launch, not syncing it");
+        return result;
+    }
 
     Event.Power = pProjectile->fPower;
 

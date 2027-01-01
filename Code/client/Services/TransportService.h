@@ -31,9 +31,18 @@ struct TransportService : Client
     void OnConsume(const void* apData, uint32_t aSize) override;
     void OnConnected() override;
     void OnDisconnected(EDisconnectReason aReason) override;
+    // Tells the server we're gone, for when the game has already shut down: nobody else hears of it.
+    void Quit() noexcept;
     void OnUpdate() override;
 
     [[nodiscard]] bool IsOnline() const noexcept { return m_connected; }
+
+    // Same as Client::Connect, and remembers the endpoint (SteamJoinService checks whether it is this PC). From
+    // the main menu, it connects once a save is loaded.
+    using Client::Connect;
+    bool Connect(const std::string& acEndpoint) noexcept;
+    void Close() noexcept;
+    [[nodiscard]] const std::string& GetEndpoint() const noexcept { return m_endpoint; }
     void SetServerPassword(const std::string& acPassword) noexcept { m_serverPassword = acPassword; }
     const uint32_t& GetLocalPlayerId() const noexcept { return m_localPlayerId; }
 
@@ -56,10 +65,17 @@ protected:
     void HandleNotifySettingsChange(const NotifySettingsChange& acMessage) noexcept;
 
 private:
+    void AuthenticateWhenReady() noexcept;
+    [[nodiscard]] static bool IsPlayerInWorld() noexcept;
+
     World& m_world;
     entt::dispatcher& m_dispatcher;
     bool m_connected;
+    bool m_quitting{};
+    bool m_authenticationPending{};
+    std::string m_pendingEndpoint{};
     String m_serverPassword{};
+    std::string m_endpoint{};
     uint32_t m_localPlayerId;
     double m_lastPollTime{};
 

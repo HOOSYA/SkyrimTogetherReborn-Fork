@@ -197,6 +197,173 @@ export class SkyrimtogetherMock extends EventEmitter implements SkyrimTogether {
     );
   }
 
+  // --- Trading (mock partner: answers after a short delay) ---
+  private tradePartner = 0;
+  private tradeSelfReady = false;
+  private tradeOffer: Record<number, number> = {};
+  private readonly tradeInventory = [
+    { i: 0, n: 'Gold', c: 1250, v: 1, w: 0, t: 'gold', e: false, p: false },
+    { i: 1, n: 'Iron Dagger', c: 2, v: 10, w: 2, t: 'weapons', e: false, p: false },
+    { i: 2, n: 'Steel Sword of Burning', c: 1, v: 284, w: 10, t: 'weapons', e: true, p: false },
+    { i: 3, n: 'Hide Helmet', c: 1, v: 23, w: 2, t: 'apparel', e: false, p: false },
+    { i: 4, n: 'Potion of Fortify Health', c: 3, v: 36, w: 0.5, t: 'potions', e: false, p: false },
+    { i: 5, n: 'Poison of Damage Health', c: 2, v: 41, w: 0.5, t: 'potions', e: false, p: false },
+    { i: 6, n: 'Blue Mountain Flower', c: 7, v: 2, w: 0.1, t: 'ingredients', e: false, p: false },
+    { i: 7, n: 'The Lusty Argonian Maid', c: 1, v: 25, w: 1, t: 'books', e: false, p: false },
+    { i: 8, n: 'Petty Soul Gem', c: 4, v: 10, w: 0.1, t: 'misc', e: false, p: false },
+    { i: 9, n: 'Iron Ingot', c: 5, v: 7, w: 1, t: 'misc', e: false, p: false },
+  ];
+
+  tradeInvite(playerId: number): void {
+    setTimeout(() => {
+      this.tradePartner = playerId;
+      this.tradeOffer = {};
+      this.tradeSelfReady = false;
+      this.emit('tradeOpened', playerId, JSON.stringify(this.tradeInventory));
+      setTimeout(
+        () =>
+          this.emit(
+            'tradePartnerOffer',
+            JSON.stringify([
+              { i: 0, n: 'Gold', c: 300, v: 1, w: 0, t: 'gold', e: false, p: false },
+              { i: 1, n: 'Ebony Dagger', c: 1, v: 290, w: 5, t: 'weapons', e: false, p: true },
+            ]),
+          ),
+        800,
+      );
+    }, 400);
+  }
+
+  tradeAccept(inviterId: number): void {
+    this.tradeInvite(inviterId);
+  }
+
+  tradeDecline(inviterId: number): void {}
+
+  tradeCancel(): void {
+    if (this.tradePartner) {
+      const partner = this.tradePartner;
+      this.tradePartner = 0;
+      this.emit('tradeClosed', 1, partner);
+    }
+  }
+
+  tradeSetOffer(itemIndex: number, count: number): void {
+    this.tradeOffer[itemIndex] = count;
+    if (!count) {
+      delete this.tradeOffer[itemIndex];
+    }
+    this.tradeSelfReady = false;
+    this.emit('tradeMyOffer', JSON.stringify(this.tradeOffer));
+    this.emit('tradeState', false, false);
+  }
+
+  tradeSetReady(ready: boolean): void {
+    this.tradeSelfReady = ready;
+    this.emit('tradeState', ready, false);
+    if (ready) {
+      setTimeout(() => {
+        if (!this.tradeSelfReady || !this.tradePartner) {
+          return;
+        }
+        this.emit('tradeState', true, true);
+        this.emit('tradeHandingOver');
+        setTimeout(() => {
+          const partner = this.tradePartner;
+          this.tradePartner = 0;
+          this.emit('tradeClosed', 0, partner);
+        }, 1200);
+      }, 1500);
+    }
+  }
+
+  // --- Bloodlines (mock giver: accepts after a short delay) ---
+  bloodlineAsk(playerId: number, gift: number): void {}
+
+  bloodlineAccept(askerId: number): void {
+    this.emit('bloodlineClosed', 0, askerId, 0);
+  }
+
+  bloodlineDecline(askerId: number): void {}
+
+  bloodlineCancel(): void {}
+
+  /** Browser preview: makes a player a vampire (1), Vampire Lord (2) or werewolf (3), then has them ask us. */
+  mockBloodline(playerId: number, bloodline = 2, askGift = -1) {
+    this.emit('bloodlineState', playerId, bloodline);
+    if (askGift >= 0) {
+      this.emit('bloodlineAsked', playerId, askGift);
+    }
+  }
+
+  // --- Group fast travel ---
+  fastTravelJoin(playerId: number): void {
+    this.emit('fastTravelClosed', playerId, 'joined');
+  }
+
+  fastTravelDecline(playerId: number): void {
+    this.emit('fastTravelClosed', playerId, 'declined');
+  }
+
+  // --- Emote wheel ---
+  private emotePose = '';
+
+  emotePlay(event: string): void {
+    console.log('emotePlay', event);
+    this.emotePose = ['IdleSitCrossLeggedEnter', 'IdleLuteStart'].includes(event) ? event : '';
+    this.emit('emoteWheelClose');
+  }
+
+  emoteStop(): void {
+    console.log('emoteStop');
+    this.emotePose = '';
+    this.emit('emoteWheelClose');
+  }
+
+  emoteWheelClose(): void {
+    this.emit('emoteWheelClose');
+  }
+
+  /** Browser preview of the emote wheel (a few emotes per page). */
+  mockEmoteWheel() {
+    const categories = ['Greetings', 'Gestures', 'Emotions', 'Music & dance', 'Sit & rest'];
+    const emotes: [string, string, number, boolean][] = [
+      ['IdleWave', 'Wave', 0, false],
+      ['IdleSalute', 'Salute', 0, false],
+      ['IdleSilentBow', 'Bow', 0, false],
+      ['IdleGetAttention', 'Get attention', 0, false],
+      ['IdleComeThisWay', 'Come this way', 0, false],
+      ['LooseDialogueResponsePositive', 'Nod yes', 0, false],
+      ['LooseDialogueResponseNegative', 'Shake head', 0, false],
+      ['IdleSurrender', 'Surrender', 0, true],
+      ['IdlePointClose', 'Point', 1, false],
+      ['OffsetArmsCrossedStart', 'Cross arms', 1, true],
+      ['IdleLaugh', 'Laugh', 2, false],
+      ['IdleLuteStart', 'Play lute', 3, true],
+      ['IdleCiceroDance1', 'Dance', 3, false],
+      ['IdleSitCrossLeggedEnter', 'Sit cross-legged', 4, true],
+      ['IdleLayDownEnter', 'Lie down', 4, true],
+    ];
+    this.emit('emoteWheelOpen', categories, emotes, this.emotePose);
+  }
+
+  /** Browser preview: a party member fast traveled. */
+  mockFastTravel(playerId: number, name = 'Lydia', destination = 'Whiterun') {
+    this.emit('fastTravelInvite', playerId, name, destination);
+  }
+
+  mockTradeInvite(playerId: number) {
+    this.emit('tradeInvited', playerId);
+  }
+
+  /** Browser preview of the downed countdown; then a revive after reviveAfter seconds (0: none). */
+  mockDowned(seconds = 30, reviveAfter = 0) {
+    this.emit('reviveDowned', seconds);
+    if (reviveAfter > 0) {
+      setTimeout(() => this.emit('reviveUp', 'Lydia'), reviveAfter * 1000);
+    }
+  }
+
   initMock() {
     Object.keys((this as any)._events).forEach(e => {
       this.on(e, (...params) => {

@@ -84,7 +84,7 @@ struct Actor : TESObjectREFR
     virtual void sub_CC();
     virtual void AttachArrow();
     virtual void sub_CE();
-    virtual void sub_CF();
+    virtual bool AddShout(struct TESShout* apShout);
     virtual void sub_D0();
     virtual void sub_D1();
     virtual bool sub_D2() const;

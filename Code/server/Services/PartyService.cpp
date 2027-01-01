@@ -186,11 +186,11 @@ void PartyService::OnPartyKick(const PacketEvent<PartyKickRequest>& acPacket) no
     if (inviterPartyComponent.JoinedPartyId) // Ensure not in party
     {
         Party& party = m_parties[*inviterPartyComponent.JoinedPartyId];
-        if (party.LeaderPlayerId == player->GetId())
+        // Only out of their own party
+        if (party.LeaderPlayerId == player->GetId() && GetPlayerParty(pKick) == &party)
         {
             spdlog::debug("[PartyService]: Kicking player {} from party", pKick->GetId());
             RemovePlayerFromParty(pKick);
-            BroadcastPlayerList(pKick);
         }
     }
 }
@@ -324,6 +324,9 @@ void PartyService::OnPartyAcceptInvite(const PacketEvent<PartyAcceptInviteReques
             return;
         }
 
+        // Used up: a player kicked later needs a new one
+        selfPartyComponent.Invitations.erase(pInviter);
+
         party.Members.push_back(pSelf);
         selfPartyComponent.JoinedPartyId = partyId;
 
@@ -341,6 +344,11 @@ void PartyService::OnPartyLeave(const PacketEvent<PartyLeaveRequest>& acPacket) 
 void PartyService::OnPlayerLeave(const PlayerLeaveEvent& acEvent) noexcept
 {
     RemovePlayerFromParty(acEvent.pPlayer);
+
+    // Their invitations go with them: a player who joins later may get the same address
+    for (Player* pPlayer : m_world.GetPlayerManager())
+        pPlayer->GetParty().Invitations.erase(acEvent.pPlayer);
+
     BroadcastPlayerList(acEvent.pPlayer);
 }
 

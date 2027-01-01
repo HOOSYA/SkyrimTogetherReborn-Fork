@@ -157,7 +157,7 @@ OverlayService::~OverlayService() noexcept
 void OverlayService::Create(RenderSystemD3D11* apRenderSystem) noexcept
 {
     m_pProvider = TiltedPhoques::MakeUnique<D3D11RenderProvider>(apRenderSystem);
-    m_pOverlay = new CpuRenderedOverlayApp(m_pProvider.get(), new ::OverlayClient(m_transport, m_pProvider->Create()));
+    m_pOverlay = new CpuRenderedOverlayApp(m_pProvider.get(), new ::OverlayClient(m_transport, m_pProvider->Create()), kOverlayProcessName);
 
     if (!m_pOverlay->Initialize())
     {
@@ -501,6 +501,15 @@ void OverlayService::RunPlayerHealthUpdates() noexcept
     if (!m_transport.IsConnected() || !m_world.GetPartyService().IsInParty())
         return;
 
+    // Someone new in the party (or a new party) hasn't heard our health yet
+    static float s_previousPercentage = -1.f;
+    static Vector<uint32_t> s_partyMembers;
+    if (const auto& cMembers = m_world.GetPartyService().GetPartyMembers(); cMembers != s_partyMembers)
+    {
+        s_partyMembers = cMembers;
+        s_previousPercentage = -1.f;
+    }
+
     static std::chrono::steady_clock::time_point lastSendTimePoint;
     constexpr auto cDelayBetweenUpdates = 500ms;
 
@@ -509,8 +518,6 @@ void OverlayService::RunPlayerHealthUpdates() noexcept
         return;
 
     lastSendTimePoint = now;
-
-    static float s_previousPercentage = -1.f;
 
     const float newPercentage = CalculateHealthPercentage(PlayerCharacter::Get());
     if (newPercentage == s_previousPercentage)

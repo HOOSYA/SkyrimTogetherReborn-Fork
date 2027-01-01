@@ -18,4 +18,10 @@ struct ServerSettings
     bool SyncPlayerCalendar{};
     bool AutoPartyJoin{};
     bool ConsoleCommandsAllowed{true};
+    // Seconds a downed player can be revived by another player with a healing potion; 0 turns reviving off.
+    float ReviveWindow{};
+    // SharedProgressFeature bits that are on.
+    uint32_t SharedProgress{};
+    // Quests that aren't shared: editor ids or form ids (hex), separated by commas.
+    TiltedPhoques::String QuestBlocklist{};
 };

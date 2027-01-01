@@ -98,6 +98,16 @@ declare namespace SkyrimTogetherTypes {
   type QuestUpdatedCallback = () => void;
 
   type TimeSkipVoteCallback = (ready: number, required: number) => void;
+
+  /** Player-to-player trade events (see TradeService). */
+  type TradeEvent =
+    | 'tradeInvited'
+    | 'tradeOpened'
+    | 'tradePartnerOffer'
+    | 'tradeMyOffer'
+    | 'tradeState'
+    | 'tradeHandingOver'
+    | 'tradeClosed';
 }
 
 /** Global Skyrim: Together object. */
@@ -233,6 +243,56 @@ interface SkyrimTogether {
     event: 'timeSkipVote',
     callback: SkyrimTogetherTypes.TimeSkipVoteCallback,
   ): void;
+
+  on(
+    event: SkyrimTogetherTypes.TradeEvent,
+    callback: (...args: any[]) => void,
+  ): void;
+
+  off(
+    event: SkyrimTogetherTypes.TradeEvent,
+    callback?: (...args: any[]) => void,
+  ): void;
+  /** The local player is down: seconds until they respawn unless a teammate revives them. */
+  on(event: 'reviveDowned', callback: (seconds: number) => void): void;
+
+  /** The local player is up again; the name of who revived them, or empty. */
+  on(event: 'reviveUp', callback: (revivedBy: string) => void): void;
+
+  off(event: 'reviveDowned' | 'reviveUp', callback?: (...args: any[]) => void): void;
+
+  /** The local player's bloodline changed (0 none, 1 vampire, 2 Vampire Lord, 3 werewolf). */
+  on(event: 'bloodlineSelf', callback: (bloodline: number) => void): void;
+
+  /** Another player's bloodline. */
+  on(event: 'bloodlineState', callback: (playerId: number, bloodline: number) => void): void;
+
+  /** A player asks us for a gift (0 vampire's bite, 1 Vampire Lord's bite, 2 werewolf's blood). */
+  on(event: 'bloodlineAsked', callback: (playerId: number, gift: number) => void): void;
+
+  /** A request between us and a player ended (see BloodlineCloseReason). */
+  on(event: 'bloodlineClosed', callback: (reason: number, playerId: number, gift: number) => void): void;
+
+  off(event: 'bloodlineSelf' | 'bloodlineState' | 'bloodlineAsked' | 'bloodlineClosed', callback?: (...args: any[]) => void): void;
+
+  /** A party member fast traveled: offer to join them. */
+  on(event: 'fastTravelInvite', callback: (playerId: number, name: string, destination: string) => void): void;
+
+  /** The offer to join that player ended ('joined', 'declined', 'expired', 'replaced' or 'disconnected'): drop its popup. */
+  on(event: 'fastTravelClosed', callback: (playerId: number, reason: string) => void): void;
+
+  off(event: 'fastTravelInvite' | 'fastTravelClosed', callback?: (...args: any[]) => void): void;
+
+  /** Open the emote wheel: page names, emotes as [event, label, page, holds a pose], and the pose held now ('' if none). */
+  on(event: 'emoteWheelOpen', callback: (categories: string[], emotes: [string, string, number, boolean][], pose: string) => void): void;
+
+  /** Close the emote wheel (the game closed the overlay, or G was tapped again). */
+  on(event: 'emoteWheelClose', callback: () => void): void;
+
+  /** G was let go after holding it: pick what is under the cursor. */
+  on(event: 'emoteWheelRelease', callback: () => void): void;
+
+  off(event: 'emoteWheelOpen' | 'emoteWheelClose' | 'emoteWheelRelease', callback?: (...args: any[]) => void): void;
 
   /** Remove listener from when the application is first initialized. */
   off(event: 'init', callback?: SkyrimTogetherTypes.InitCallback): void;
@@ -465,4 +525,49 @@ interface SkyrimTogether {
 
   /** Show a message in the game's notification area, top left. */
   showHudMessage(message: string): void;
+
+  /** Ask a player to trade. */
+  tradeInvite(playerId: number): void;
+
+  /** Accept a player's trade request. */
+  tradeAccept(inviterId: number): void;
+
+  /** Decline a player's trade request. */
+  tradeDecline(inviterId: number): void;
+
+  /** Close the open trade, or withdraw a trade request. */
+  tradeCancel(): void;
+
+  /** Offer this many of an item (by its index in the trade's inventory list); 0 takes it out of the offer. */
+  tradeSetOffer(itemIndex: number, count: number): void;
+
+  /** Accept (or stop accepting) the current offers. */
+  tradeSetReady(ready: boolean): void;
+
+  /** Ask a vampire, Vampire Lord or werewolf player for their bite or blood (see BloodGift). */
+  bloodlineAsk(playerId: number, gift: number): void;
+
+  /** Give the player who asked us what they asked for. */
+  bloodlineAccept(askerId: number): void;
+
+  /** Turn down the player who asked us. */
+  bloodlineDecline(askerId: number): void;
+
+  /** Withdraw our own request. */
+  bloodlineCancel(): void;
+
+  /** Join the party member who fast traveled (teleports to them). */
+  fastTravelJoin(playerId: number): void;
+
+  /** Stay here. */
+  fastTravelDecline(playerId: number): void;
+
+  /** Play an emote (its animation event) and close the wheel. */
+  emotePlay(event: string): void;
+
+  /** Stop the pose the player holds and close the wheel. */
+  emoteStop(): void;
+
+  /** Close the emote wheel without playing anything. */
+  emoteWheelClose(): void;
 }

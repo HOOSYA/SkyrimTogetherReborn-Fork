@@ -12,7 +12,9 @@ local function build_launcher()
         "/INCREMENTAL:NO",
         "/LAST:.zdata",
         "/SUBSYSTEM:WINDOWS",
-        "/ENTRY:mainCRTStartup", { force = true })
+        "/ENTRY:mainCRTStartup",
+        -- libcef.dll comes from the official Skyrim Together Reborn files: main() checks they are there first.
+        "/DELAYLOAD:libcef.dll", { force = true })
     add_includedirs(
         ".",
         "../",
@@ -57,7 +59,8 @@ local function build_launcher()
 end
 
 target("SkyrimImmersiveLauncher")
-    set_basename("SkyrimTogether")
+    -- Own name so the add-on sits beside the official SkyrimTogether.exe instead of replacing it.
+    set_basename("SkyrimTogetherButBetter")
     add_defines("TARGET_PREFIX=\"st\"")
     add_deps("SkyrimTogetherClient")
     add_ldflags("/WHOLEARCHIVE:SkyrimTogetherClient", { force = true })

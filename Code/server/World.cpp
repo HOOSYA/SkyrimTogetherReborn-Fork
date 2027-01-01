@@ -15,6 +15,16 @@
 #include <Services/WeatherService.h>
 #include <Services/ScriptService.h>
 #include <Services/MapService.h>
+#include <Services/TradeService.h>
+#include <Services/ReviveService.h>
+#include <Services/BloodlineService.h>
+#include <Services/RideService.h>
+#include <Services/FastTravelService.h>
+#include <Services/SkyBuildService.h>
+#include <Services/HearthfireService.h>
+#include <Services/RaceMenuService.h>
+#include <Services/EmoteService.h>
+#include <Services/SharedProgressService.h>
 
 #include <es_loader/ESLoader.h>
 
@@ -37,6 +47,16 @@ World::World()
     ctx().emplace<CombatService>(*this, m_dispatcher);
     ctx().emplace<WeatherService>(*this, m_dispatcher);
     ctx().emplace<MapService>(*this, m_dispatcher);
+    ctx().emplace<TradeService>(*this, m_dispatcher);
+    ctx().emplace<ReviveService>(*this, m_dispatcher);
+    ctx().emplace<BloodlineService>(*this, m_dispatcher);
+    ctx().emplace<RideService>(*this, m_dispatcher);
+    ctx().emplace<FastTravelService>(*this, m_dispatcher);
+    ctx().emplace<SkyBuildService>(*this, m_dispatcher);
+    ctx().emplace<HearthfireService>(*this, m_dispatcher);
+    ctx().emplace<RaceMenuService>(*this, m_dispatcher);
+    ctx().emplace<EmoteService>(*this, m_dispatcher);
+    ctx().emplace<SharedProgressService>(*this, m_dispatcher);
 
     ESLoader::ESLoader loader;
     // emplace loaded mods into modscomponent.

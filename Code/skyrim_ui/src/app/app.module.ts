@@ -17,6 +17,8 @@ import { ConnectComponent } from './components/connect/connect.component';
 import { ConnectPasswordComponent } from './components/connect-password/connect-password.component';
 import { DebugComponent } from './components/debug/debug.component';
 import { DisconnectComponent } from './components/disconnect/disconnect.component';
+import { DownedComponent } from './components/downed/downed.component';
+import { EmoteWheelComponent } from './components/emote-wheel/emote-wheel.component';
 import { DropdownOptionComponent } from './components/dropdown/dropdown-option.component';
 import { DropdownComponent } from './components/dropdown/dropdown.component';
 import { ErrorComponent } from './components/error/error.component';
@@ -29,6 +31,7 @@ import { OrderComponent } from './components/order/order.component';
 import { PartyMenuComponent } from './components/party-menu/party-menu.component';
 import { PlayerListComponent } from './components/player-list/player-list.component';
 import { PlayerManagerComponent } from './components/player-manager/player-manager.component';
+import { TradeComponent } from './components/trade/trade.component';
 import { PopupComponent } from './components/popup/popup.component';
 import { RootComponent } from './components/root/root.component';
 import { ServerListComponent } from './components/server-list/server-list.component';
@@ -57,6 +60,8 @@ import { TranslocoRootModule } from './transloco-root.module';
     ConnectPasswordComponent,
     DebugComponent,
     DisconnectComponent,
+    DownedComponent,
+    EmoteWheelComponent,
     DropdownComponent,
     DropdownOptionComponent,
     ErrorComponent,
@@ -75,6 +80,7 @@ import { TranslocoRootModule } from './transloco-root.module';
     ServerListComponent,
     SettingsComponent,
     ToggleComponent,
+    TradeComponent,
     WindowComponent,
     CheckboxDirective,
     HealthDirective,

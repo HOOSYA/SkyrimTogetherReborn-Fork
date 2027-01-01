@@ -3,6 +3,8 @@
 
 #include <World.h>
 #include <Services/QuestService.h>
+#include <Services/SharedProgressService.h>
+#include <Structs/SharedProgressTypes.h>
 
 #include <Messages/RequestQuestUpdate.h>
 #include <Messages/NotifyQuestUpdate.h>
@@ -37,9 +39,15 @@ void QuestService::OnQuestChanges(const PacketEvent<RequestQuestUpdate>& acMessa
     notify.Status = message.Status;
     notify.ClientQuestType = message.ClientQuestType;
 
+    const uint32_t cFeatures = SharedProgressService::GetFeatures();
+    if (!(cFeatures & kShareQuests))
+        return;
+
     if (notify.ClientQuestType == 0 ||  notify.ClientQuestType == 6) // Types None or Miscellaneous. Hard-coded to avoid client header file.
     {
-        if (!bEnableMiscQuestSync)
+        // None is the game's hidden background quests, Miscellaneous are the journal's small tasks
+        const bool cIsSharedMisc = notify.ClientQuestType == 6 && (cFeatures & kShareMiscQuests);
+        if (!bEnableMiscQuestSync && !cIsSharedMisc)
             return;
         spdlog::debug("{}: syncing type none/misc quest to party, gameId {:X} questStage {} questStatus {} questType {}",
                      __FUNCTION__, notify.Id.LogFormat(), notify.Stage, notify.Status, notify.ClientQuestType);

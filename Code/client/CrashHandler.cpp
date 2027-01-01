@@ -2,6 +2,7 @@
 #include "CrashHandler.h"
 #include <DbgHelp.h>
 #include <Windows.h>
+#include <atomic>
 #include <chrono>
 #include <filesystem>
 #include <iomanip>
@@ -20,6 +21,76 @@ std::string SerializeTimePoint(const time_point& time, const std::string& format
     ss << std::put_time(&tm, format.c_str());
     return ss.str();
 }
+
+namespace
+{
+// The dump is written on its own thread. The crashing thread may hold a lock the dump writer needs, most likely the heap's
+// after memory corruption, and writing the dump from it could then hang the game instead of letting it crash.
+constexpr DWORD kDumpTimeoutMs = 15000;
+
+HANDLE s_dumpRequested = nullptr;
+HANDLE s_dumpFinished = nullptr;
+PEXCEPTION_POINTERS s_pDumpException = nullptr;
+DWORD s_dumpThreadId = 0;
+std::atomic<bool> s_dumpWritten = false;
+
+void WriteDump() noexcept
+{
+    try
+    {
+        MINIDUMP_EXCEPTION_INFORMATION M;
+        char dumpPath[MAX_PATH];
+
+        M.ThreadId = s_dumpThreadId;
+        M.ExceptionPointers = s_pDumpException;
+        M.ClientPointers = 0;
+
+        std::ostringstream oss;
+        oss << "crash_" << SerializeTimePoint(std::chrono::system_clock::now(), "UTC_%Y-%m-%d_%H-%M-%S")
+            << ".dmp";
+
+        GetModuleFileNameA(NULL, dumpPath, sizeof(dumpPath));
+        std::filesystem::path modulePath(dumpPath);
+        auto subPath = modulePath.parent_path();
+
+        CrashHandler::RemovePreviousDump(subPath);
+
+        subPath /= oss.str();
+
+        HANDLE hDumpFile = CreateFileA(subPath.string().c_str(), GENERIC_WRITE, 0, NULL, CREATE_ALWAYS,
+                                       FILE_ATTRIBUTE_NORMAL, NULL);
+        if (hDumpFile == INVALID_HANDLE_VALUE)
+            return;
+
+        // baseline settings from https://stackoverflow.com/a/63123214/5273909
+        auto dumpSettings = MiniDumpWithDataSegs | MiniDumpWithProcessThreadData | MiniDumpWithHandleData |
+                            MiniDumpWithThreadInfo |
+                            /*
+                            //MiniDumpWithPrivateReadWriteMemory | // this one gens bad dump
+                            MiniDumpWithUnloadedModules |
+                            MiniDumpWithFullMemoryInfo |
+                            MiniDumpWithTokenInformation |
+                            MiniDumpWithPrivateWriteCopyMemory |
+                            */
+                            0;
+
+        s_dumpWritten = MiniDumpWriteDump(GetCurrentProcess(), GetCurrentProcessId(), hDumpFile, (MINIDUMP_TYPE)dumpSettings,
+                                          &M, NULL, NULL) != FALSE;
+        CloseHandle(hDumpFile);
+    }
+    catch (...) // Mini-dump is best effort only.
+    {
+    }
+}
+
+DWORD WINAPI DumpThread(void*)
+{
+    WaitForSingleObject(s_dumpRequested, INFINITE);
+    WriteDump();
+    SetEvent(s_dumpFinished);
+    return 0;
+}
+} // namespace
 
 LONG WINAPI VectoredExceptionHandler(PEXCEPTION_POINTERS pExceptionInfo)
 {
@@ -41,6 +112,10 @@ LONG WINAPI VectoredExceptionHandler(PEXCEPTION_POINTERS pExceptionInfo)
                       pExceptionInfo->ExceptionRecord->ExceptionAddress,
                       pExceptionInfo->ExceptionRecord->ExceptionFlags);
 
+        // Before anything below can hang: these lines are what a crash report needs most
+        if (auto pLogger = spdlog::default_logger())
+            pLogger->flush();
+
 #if (IS_MASTER)
         volatile static bool bMiniDump = false;
 #else
@@ -48,57 +123,15 @@ LONG WINAPI VectoredExceptionHandler(PEXCEPTION_POINTERS pExceptionInfo)
 #endif
         if (bMiniDump)
         {
-            HANDLE hDumpFile = NULL;
-            try
-            {
-                MINIDUMP_EXCEPTION_INFORMATION M;
-                char dumpPath[MAX_PATH];
+            s_pDumpException = pExceptionInfo;
+            s_dumpThreadId = GetCurrentThreadId();
+            const bool cFinished = s_dumpRequested && s_dumpFinished && SetEvent(s_dumpRequested) &&
+                                   WaitForSingleObject(s_dumpFinished, kDumpTimeoutMs) == WAIT_OBJECT_0;
 
-                M.ThreadId = GetCurrentThreadId();
-                M.ExceptionPointers = pExceptionInfo;
-                M.ClientPointers = 0;
-
-                std::ostringstream oss;
-                oss << "crash_" << SerializeTimePoint(std::chrono::system_clock::now(), "UTC_%Y-%m-%d_%H-%M-%S")
-                    << ".dmp";
-
-                GetModuleFileNameA(NULL, dumpPath, sizeof(dumpPath));
-                std::filesystem::path modulePath(dumpPath);
-                auto subPath = modulePath.parent_path();
-
-                CrashHandler::RemovePreviousDump(subPath);
-
-                subPath /= oss.str();
-
-                hDumpFile = CreateFileA(subPath.string().c_str(), GENERIC_WRITE, 0, NULL, CREATE_ALWAYS,
-                                        FILE_ATTRIBUTE_NORMAL, NULL);
-
-                // baseline settings from https://stackoverflow.com/a/63123214/5273909
-                auto dumpSettings = MiniDumpWithDataSegs | MiniDumpWithProcessThreadData | MiniDumpWithHandleData |
-                                    MiniDumpWithThreadInfo |
-                                    /*
-                                    //MiniDumpWithPrivateReadWriteMemory | // this one gens bad dump
-                                    MiniDumpWithUnloadedModules |
-                                    MiniDumpWithFullMemoryInfo |
-                                    MiniDumpWithTokenInformation |
-                                    MiniDumpWithPrivateWriteCopyMemory |
-                                    */
-                                    0;
-
-                MiniDumpWriteDump(GetCurrentProcess(), GetCurrentProcessId(), hDumpFile, (MINIDUMP_TYPE)dumpSettings,
-                                  (pExceptionInfo) ? &M : NULL, NULL, NULL);
-            }
-            catch (...) // Mini-dump is best effort only.
-            {
-            }
-
-            if (!hDumpFile)
+            if (!cFinished || !s_dumpWritten)
                 spdlog::critical(__FUNCTION__ ": coredump may have failed.");
             else
-            {
-                CloseHandle(hDumpFile);
                 spdlog::critical(__FUNCTION__ ": coredump created -> flush logs.");
-            }
         }
 
         // Something in STR breaks top-level unhandled exception filters.
@@ -136,6 +169,13 @@ CrashHandler::CrashHandler()
     m_pUnhandled = SetUnhandledExceptionFilter(NULL);
     SetUnhandledExceptionFilter(m_pUnhandled);
 
+#if (!IS_MASTER)
+    s_dumpRequested = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    s_dumpFinished = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    if (HANDLE hThread = CreateThread(nullptr, 0, &DumpThread, nullptr, 0, nullptr))
+        CloseHandle(hThread);
+#endif
+
     m_handler = AddVectoredExceptionHandler(1, &VectoredExceptionHandler);
 }
 
@@ -145,11 +185,12 @@ CrashHandler::~CrashHandler()
 
 void CrashHandler::RemovePreviousDump(std::filesystem::path path)
 {
-    for (auto& entry : std::filesystem::directory_iterator(path))
+    // Only the dumps written above, by file name. The folder's own path can contain "crash" too.
+    std::error_code ec;
+    for (std::filesystem::directory_iterator it(path, ec), end; !ec && it != end; it.increment(ec))
     {
-        if (entry.path().string().find("crash") != std::string::npos)
-        {
-            DeleteFileA(entry.path().string().c_str());
-        }
+        const auto cName = it->path().filename().wstring();
+        if (cName.starts_with(L"crash_UTC_") && it->path().extension() == L".dmp")
+            DeleteFileW(it->path().c_str());
     }
 }

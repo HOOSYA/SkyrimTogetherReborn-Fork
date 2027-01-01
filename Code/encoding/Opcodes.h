@@ -56,6 +56,16 @@ enum ClientOpcode : unsigned char
     kSetTimeCommandRequest,
     kRequestActionEvents,
     kRequestTimeSkip,
+    kTradeRequest,
+    kReviveRequest,
+    kBloodlineRequest,
+    kRideRequest,
+    kFastTravelRequest,
+    kSkyBuildRequest,
+    kHearthfireRequest,
+    kRaceMenuRequest,
+    kEmoteRequest,
+    kSharedProgressRequest,
     kClientOpcodeMax
 };
 
@@ -118,5 +128,16 @@ enum ServerOpcode : unsigned char
     kNotifySetTimeResult,
     kNotifyActionEvents,
     kNotifyTimeSkip,
+    kNotifyTrade,
+    kNotifyRevive,
+    kNotifyPlayerPositions,
+    kNotifyBloodline,
+    kNotifyRide,
+    kNotifyFastTravel,
+    kNotifySkyBuild,
+    kNotifyHearthfire,
+    kNotifyRaceMenu,
+    kNotifyEmote,
+    kNotifySharedProgress,
     kServerOpcodeMax
 };

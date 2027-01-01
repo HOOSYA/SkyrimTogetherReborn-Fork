@@ -2,13 +2,15 @@
   @if (!(menuOpen$ | async)) {
     <app-debug></app-debug>
     <app-group></app-group>
+    <app-downed></app-downed>
   }
+  <app-emote-wheel></app-emote-wheel>
   <app-notification-popup-container
     class="app-notification-popup"
   ></app-notification-popup-container>
   <app-notifications [@notifications]="!(active$ | async)"></app-notifications>
   <div
-    [@controls]="active$ | async"
+    [@controls]="(active$ | async) && !(emoteWheel$ | async)"
     class="app-root-controls"
     [class.background-element]="view$ | async"
   >
@@ -123,6 +125,11 @@
       @case (RootView.PLAYER_MANAGER) {
         <app-popup data-popup="playerManager">
           <app-player-manager (done)="closeView()"></app-player-manager>
+        </app-popup>
+      }
+      @case (RootView.TRADE) {
+        <app-popup data-popup="trade">
+          <app-trade (done)="closeView()"></app-trade>
         </app-popup>
       }
     }

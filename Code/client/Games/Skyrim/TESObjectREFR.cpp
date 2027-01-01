@@ -23,6 +23,7 @@
 #include <ExtraData/ExtraWornLeft.h>
 #include <Forms/EnchantmentItem.h>
 #include <Forms/AlchemyItem.h>
+#include <Games/BGSCreatedObjectManager.h>
 #include <EquipManager.h>
 #include <DefaultObjectManager.h>
 #include <BSAnimationGraphManager.h>
@@ -78,6 +79,9 @@ TP_THIS_FUNCTION(TSetLeveledCreature, void, TESObjectREFR, TESActorBase* apOrigi
 
 static TActivate* RealActivate = nullptr;
 static TAddInventoryItem* RealAddInventoryItem = nullptr;
+
+TP_THIS_FUNCTION(TAddToInventoryChanges, void, TESObjectREFR, TESBoundObject* apItem, ExtraDataList* apExtraData, int32_t aCount, void* apUnk);
+static TAddToInventoryChanges* RealAddToInventoryChanges = nullptr;
 static TRemoveInventoryItem* RealRemoveInventoryItem = nullptr;
 static TPlayAnimationAndWait* RealPlayAnimationAndWait = nullptr;
 static TPlayAnimation* RealPlayAnimation = nullptr;
@@ -388,6 +392,13 @@ void TESObjectREFR::Enable() const noexcept
 // Skyrim: MoveTo() can fail, causing the object to be deleted
 void TESObjectREFR::MoveTo(TESObjectCELL* apCell, const NiPoint3& acPosition) const noexcept
 {
+    // The player's cell, usually: there is none at the main menu or while a save loads
+    if (!apCell)
+    {
+        spdlog::warn("Can't move {:X}, there is no cell to move it to", formID);
+        return;
+    }
+
     ScopedReferencesOverride recursionGuard;
 
     TP_THIS_FUNCTION(TInternalMoveTo, bool, const TESObjectREFR, uint32_t*&, TESObjectCELL*, TESWorldSpace*, const NiPoint3&, const NiPoint3&);
@@ -500,6 +511,21 @@ TESObjectCELL* TESObjectREFR::GetParentCellEx() const noexcept
     return parentCell ? parentCell : GetSaveParentCell();
 }
 
+void TESObjectREFR::SetItemBase(Inventory::Entry& arEntry, const TESForm* apItem) noexcept
+{
+    World::Get().GetModSystem().GetServerModId(apItem->formID, arEntry.BaseId);
+
+    if (!apItem->IsTemporary() || apItem->formType != FormType::Alchemy)
+        return;
+
+    static_cast<const AlchemyItem*>(apItem)->GetAlchemyData(arEntry.CustomAlchemy);
+
+    // The local form ID means nothing to other clients, and each client gets its own ID for the same potion,
+    // so the effects alone identify it.
+    if (!arEntry.CustomAlchemy.IsEmpty())
+        arEntry.BaseId.BaseId = 0;
+}
+
 void TESObjectREFR::GetItemFromExtraData(Inventory::Entry& arEntry, ExtraDataList* apExtraDataList) noexcept
 {
     auto& modSystem = World::Get().GetModSystem();
@@ -514,10 +540,9 @@ void TESObjectREFR::GetItemFromExtraData(Inventory::Entry& arEntry, ExtraDataLis
         arEntry.ExtraCharge = pExtraCharge->fCharge;
     }
 
-    if (ExtraEnchantment* pExtraEnchantment = Cast<ExtraEnchantment>(apExtraDataList->GetByType(ExtraDataType::Enchantment)))
+    ExtraEnchantment* pExtraEnchantment = Cast<ExtraEnchantment>(apExtraDataList->GetByType(ExtraDataType::Enchantment));
+    if (pExtraEnchantment && pExtraEnchantment->pEnchantment)
     {
-        TP_ASSERT(pExtraEnchantment->pEnchantment, "Null enchantment in ExtraEnchantment");
-
         modSystem.GetServerModId(pExtraEnchantment->pEnchantment->formID, arEntry.ExtraEnchantId);
 
         if (pExtraEnchantment->pEnchantment->formID & 0xFF000000)
@@ -525,7 +550,7 @@ void TESObjectREFR::GetItemFromExtraData(Inventory::Entry& arEntry, ExtraDataLis
             for (EffectItem* pEffectItem : pExtraEnchantment->pEnchantment->listOfEffects)
             {
                 TP_ASSERT(pEffectItem, "pEffectItem is null.");
-                if (!pEffectItem)
+                if (!pEffectItem || !pEffectItem->pEffectSetting)
                     continue;
 
                 Inventory::EffectItem effect;
@@ -559,6 +584,14 @@ void TESObjectREFR::GetItemFromExtraData(Inventory::Entry& arEntry, ExtraDataLis
         {
             modSystem.GetServerModId(pExtraPoison->pPoison->formID, arEntry.ExtraPoisonId);
             arEntry.ExtraPoisonCount = pExtraPoison->uiCount;
+
+            // A player-made poison only exists on this client, so send its effects instead.
+            if (pExtraPoison->pPoison->IsTemporary())
+            {
+                pExtraPoison->pPoison->GetAlchemyData(arEntry.ExtraPoisonData);
+                if (!arEntry.ExtraPoisonData.IsEmpty())
+                    arEntry.ExtraPoisonId.BaseId = 0;
+            }
         }
     }
 
@@ -612,17 +645,25 @@ ExtraDataList* TESObjectREFR::GetExtraDataFromItem(const Inventory::Entry& arEnt
             pEnchantment = Cast<EnchantmentItem>(TESForm::GetById(enchantId));
         }
 
-        TP_ASSERT(pEnchantment, "No Enchantment created or found.");
-
-        pExtraDataList->SetEnchantmentData(pEnchantment, arEntry.ExtraEnchantCharge, arEntry.ExtraEnchantRemoveUnequip);
+        // Null when the enchantment, or every effect of a player-made one, comes from a mod this client doesn't have
+        if (pEnchantment)
+            pExtraDataList->SetEnchantmentData(pEnchantment, arEntry.ExtraEnchantCharge, arEntry.ExtraEnchantRemoveUnequip);
+        else
+            spdlog::warn(
+                "Item {:X}:{:X}: skipped enchantment {:X}:{:X}, not found on this client (missing mod?)", arEntry.BaseId.ModId, arEntry.BaseId.BaseId, arEntry.ExtraEnchantId.ModId,
+                arEntry.ExtraEnchantId.BaseId);
     }
 
-    if (arEntry.ExtraPoisonId != 0)
+    if (!arEntry.ExtraPoisonData.IsEmpty())
     {
-        // TODO: does poison have the same temp problem as enchants?
-        // doesn't seem to be the case, there are only like 3 poisons, and no custom ones
-        TP_ASSERT(arEntry.ExtraPoisonId.ModId != 0xFFFFFFFF, "Poison is sent as temp!");
-
+        // Player-made poison: rebuild it. SetPoison takes its own engine reference (ExtraPoison 12587 calls
+        // IncrementRef), so the reference from Create is released when createdPoison goes out of scope.
+        CreatedAlchemyItemRef createdPoison(AlchemyItem::Create(arEntry.ExtraPoisonData));
+        if (createdPoison.pItem)
+            pExtraDataList->SetPoison(createdPoison.pItem, arEntry.ExtraPoisonCount);
+    }
+    else if (arEntry.ExtraPoisonId != 0)
+    {
         uint32_t poisonId = modSystem.GetGameId(arEntry.ExtraPoisonId);
         if (AlchemyItem* pPoison = Cast<AlchemyItem>(TESForm::GetById(poisonId)))
         {
@@ -700,7 +741,7 @@ Inventory TESObjectREFR::GetInventory(std::function<bool(TESForm&)> aFilter) con
                 continue;
 
             Inventory::Entry entry;
-            modSystem.GetServerModId(pGameEntry->form->formID, entry.BaseId);
+            SetItemBase(entry, pGameEntry->form);
             entry.Count = pGameEntry->count;
 
             inventory.Entries.push_back(std::move(entry));
@@ -719,7 +760,7 @@ Inventory TESObjectREFR::GetInventory(std::function<bool(TESForm&)> aFilter) con
             continue;
 
         Inventory::Entry entry{};
-        modSystem.GetServerModId(pGameEntry->form->formID, entry.BaseId);
+        SetItemBase(entry, pGameEntry->form);
         entry.Count = pGameEntry->count;
 
         for (ExtraDataList* pExtraDataList : *pGameEntry->dataList)
@@ -729,6 +770,7 @@ Inventory TESObjectREFR::GetInventory(std::function<bool(TESForm&)> aFilter) con
 
             Inventory::Entry innerEntry;
             innerEntry.BaseId = entry.BaseId;
+            innerEntry.CustomAlchemy = entry.CustomAlchemy;
             innerEntry.Count = 1;
 
             GetItemFromExtraData(innerEntry, pExtraDataList);
@@ -875,7 +917,11 @@ void TESObjectREFR::AddOrRemoveItem(const Inventory::Entry& arEntry, bool aIsSet
 {
     ModSystem& modSystem = World::Get().GetModSystem();
 
-    uint32_t objectId = modSystem.GetGameId(arEntry.BaseId);
+    // A player-made potion or poison is rebuilt from its effects. The engine hands back the existing form when this
+    // client already has the same potion, so adding and removing it lands on the same item.
+    CreatedAlchemyItemRef createdAlchemy(arEntry.CustomAlchemy.IsEmpty() ? nullptr : AlchemyItem::Create(arEntry.CustomAlchemy));
+
+    uint32_t objectId = createdAlchemy.pItem ? createdAlchemy.pItem->formID : modSystem.GetGameId(arEntry.BaseId);
     TESBoundObject* pObject = Cast<TESBoundObject>(TESForm::GetById(objectId));
     if (!pObject)
     {
@@ -897,6 +943,14 @@ void TESObjectREFR::AddOrRemoveItem(const Inventory::Entry& arEntry, bool aIsSet
 
         spdlog::debug("Adding item {:X}, count {}", pObject->formID, arEntry.Count);
         AddObjectToContainer(pObject, pExtraDataList, arEntry.Count, nullptr);
+
+        // The game's alchemy crafting adds one manager reference per potion it puts in an inventory. Without it the
+        // potion is destroyed once our temporary reference is released.
+        if (createdAlchemy.pItem)
+        {
+            for (int32_t i = 0; i < arEntry.Count; i++)
+                BGSCreatedObjectManager::Get()->IncrementRef(createdAlchemy.pItem);
+        }
 
         // TODO: check Actor cast first?
         if (isWorn)
@@ -957,6 +1011,15 @@ uint32_t TESObjectREFR::GetAnimationVariableInt(BSFixedString* apVariableName) n
     PAPYRUS_FUNCTION(uint32_t, ObjectReference, GetAnimationVariableInt, BSFixedString*);
 
     return s_pGetAnimationVariableInt(this, apVariableName);
+}
+
+bool TESObjectREFR::GetAnimationVariableBool(BSFixedString* apVariableName) noexcept
+{
+    using ObjectReference = TESObjectREFR;
+
+    PAPYRUS_FUNCTION(bool, ObjectReference, GetAnimationVariableBool, BSFixedString*);
+
+    return s_pGetAnimationVariableBool(this, apVariableName);
 }
 
 static thread_local bool s_cancelAnimationWaitEvent = false;
@@ -1042,6 +1105,15 @@ bool TP_MAKE_THISCALL(HookActivate, TESObjectREFR, TESObjectREFR* apActivator, u
             return false;
     }
 
+    // Climbing on behind another player's horse, anything at all while sitting behind them, or getting on a horse before
+    // the server said we may drive it: the ride handles it.
+    if (pActivator && pActivator == PlayerCharacter::Get() && World::Get().GetRideService().HandleActivate(apThis, aUnk1, apObjectToGet, aCount, aDefaultProcessing))
+        return true;
+
+    // Another player's Hearthfire house shown in this game: its drafting table and workbenches aren't ours to use.
+    if (pActivator && pActivator == PlayerCharacter::Get() && World::Get().GetHearthfireService().BlockActivation(apThis))
+        return false;
+
     // Exclude books from activation since only reading them removes them from the cell
     // Note: Books are now unsynced
     if (pActivator && apThis->baseForm->formType != FormType::Book)
@@ -1062,10 +1134,8 @@ void TP_MAKE_THISCALL(HookAddInventoryItem, TESObjectREFR, TESBoundObject* apIte
 {
     if (!ScopedInventoryOverride::IsOverriden())
     {
-        auto& modSystem = World::Get().GetModSystem();
-
         Inventory::Entry item{};
-        modSystem.GetServerModId(apItem->formID, item.BaseId);
+        TESObjectREFR::SetItemBase(item, apItem);
         item.Count = aCount;
 
         if (apExtraData)
@@ -1076,7 +1146,28 @@ void TP_MAKE_THISCALL(HookAddInventoryItem, TESObjectREFR, TESBoundObject* apIte
 
     spdlog::debug("Adding inventory item {:X} to {:X}", apItem->formID, apThis->formID);
 
+    ScopedAddInventoryItemOverride _;
     TiltedPhoques::ThisCall(RealAddInventoryItem, apThis, apItem, apExtraData, aCount, apOldOwner);
+}
+
+// 19688 adds an item straight to a reference's inventory changes. AddInventoryItem (hooked above) uses it too, but
+// some engine paths call it directly and are never reported: the alchemy menu's crafting (51354) and harvesting
+// (14864). Only the local player's adds are reported here; container loot fills (16127) are left alone.
+void TP_MAKE_THISCALL(HookAddToInventoryChanges, TESObjectREFR, TESBoundObject* apItem, ExtraDataList* apExtraData, int32_t aCount, void* apUnk)
+{
+    if (!ScopedInventoryOverride::IsOverriden() && !ScopedAddInventoryItemOverride::IsOverriden() && apThis == PlayerCharacter::Get() && apItem && aCount > 0)
+    {
+        Inventory::Entry item{};
+        TESObjectREFR::SetItemBase(item, apItem);
+        item.Count = aCount;
+
+        if (apExtraData)
+            apThis->GetItemFromExtraData(item, apExtraData);
+
+        QueueReferenceInventoryChange(InventoryChangeEvent(apThis->formID, std::move(item)), nullptr);
+    }
+
+    TiltedPhoques::ThisCall(RealAddToInventoryChanges, apThis, apItem, apExtraData, aCount, apUnk);
 }
 
 BSPointerHandle<TESObjectREFR>*
@@ -1084,10 +1175,8 @@ TP_MAKE_THISCALL(HookRemoveInventoryItem, TESObjectREFR, BSPointerHandle<TESObje
 {
     if (!ScopedInventoryOverride::IsOverriden())
     {
-        auto& modSystem = World::Get().GetModSystem();
-
         Inventory::Entry item{};
-        modSystem.GetServerModId(apItem->formID, item.BaseId);
+        TESObjectREFR::SetItemBase(item, apItem);
 
         if (apExtraList)
         {
@@ -1177,6 +1266,9 @@ static TiltedPhoques::Initializer s_objectReferencesHooks(
         RealRotateZ = s_rotateZ.Get();
         RealActivate = s_activate.Get();
         RealAddInventoryItem = s_addInventoryItem.Get();
+
+        POINTER_SKYRIMSE(TAddToInventoryChanges, s_addToInventoryChanges, 19688);
+        RealAddToInventoryChanges = s_addToInventoryChanges.Get();
         RealRemoveInventoryItem = s_removeInventoryItem.Get();
         RealPlayAnimationAndWait = s_playAnimationAndWait.Get();
         RealPlayAnimation = s_playAnimation.Get();
@@ -1188,6 +1280,7 @@ static TiltedPhoques::Initializer s_objectReferencesHooks(
         TP_HOOK(&RealRotateZ, HookRotateZ);
         TP_HOOK(&RealActivate, HookActivate);
         TP_HOOK(&RealAddInventoryItem, HookAddInventoryItem);
+        TP_HOOK(&RealAddToInventoryChanges, HookAddToInventoryChanges);
         TP_HOOK(&RealRemoveInventoryItem, HookRemoveInventoryItem);
         TP_HOOK(&RealPlayAnimationAndWait, HookPlayAnimationAndWait);
         TP_HOOK(&RealPlayAnimation, HookPlayAnimation);

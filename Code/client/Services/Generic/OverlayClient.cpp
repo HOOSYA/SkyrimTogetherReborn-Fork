@@ -1,10 +1,12 @@
 #include <TiltedOnlinePCH.h>
 
 #include <OverlayRenderHandler.hpp>
+#include <TiltedCore/Filesystem.hpp>
 #include <DInputHook.hpp>
 
 #include <Services/OverlayClient.h>
 #include <Services/TransportService.h>
+#include <Services/EmoteService.h>
 
 #include <Messages/SendChatMessageRequest.h>
 #include <Messages/TeleportRequest.h>
@@ -21,6 +23,18 @@ OverlayClient::OverlayClient(TransportService& aTransport, TiltedPhoques::Overla
 
 OverlayClient::~OverlayClient() noexcept
 {
+}
+
+void OverlayClient::OnAfterCreated(CefRefPtr<CefBrowser> aBrowser)
+{
+    TiltedPhoques::OverlayClient::OnAfterCreated(aBrowser);
+
+    auto url = (TiltedPhoques::GetPath() / kOverlayUiFolder / L"index.html").generic_wstring();
+    for (size_t pos = url.find(L' '); pos != std::wstring::npos; pos = url.find(L' ', pos + 3))
+        url.replace(pos, 1, L"%20");
+    url.insert(0, L"file:///");
+    aBrowser->GetMainFrame()->LoadURL(url);
+    spdlog::info(L"Overlay: loading {}", url);
 }
 
 bool OverlayClient::OnProcessMessageReceived(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, CefProcessId source_process, CefRefPtr<CefProcessMessage> message)
@@ -76,6 +90,14 @@ bool OverlayClient::OnProcessMessageReceived(CefRefPtr<CefBrowser> browser, CefR
             uint32_t aPlayerId = eventArgs->GetInt(0);
             World::Get().GetPartyService().ChangePartyLeader(aPlayerId);
         }
+        else if (eventName.starts_with("trade"))
+            ProcessTradeMessage(eventName, eventArgs);
+        else if (eventName.starts_with("fastTravel"))
+            ProcessFastTravelMessage(eventName, eventArgs);
+        else if (eventName.starts_with("emote"))
+            ProcessEmoteMessage(eventName, eventArgs);
+        else if (eventName.starts_with("bloodline"))
+            ProcessBloodlineMessage(eventName, eventArgs);
         else if (eventName == "teleportToPlayer")
             ProcessTeleportMessage(eventArgs);
         else if (eventName == "toggleDebugUI")
@@ -147,6 +169,81 @@ void OverlayClient::ProcessTeleportMessage(CefRefPtr<CefListValue> aEventArgs)
     request.PlayerId = aEventArgs->GetInt(0);
 
     m_transport.Send(request);
+}
+
+void OverlayClient::ProcessTradeMessage(const std::string& acEventName, CefRefPtr<CefListValue> aEventArgs)
+{
+    const int cFirst = aEventArgs->GetSize() > 0 ? aEventArgs->GetInt(0) : 0;
+    const int cSecond = aEventArgs->GetSize() > 1 ? aEventArgs->GetInt(1) : 0;
+    const bool cFlag = aEventArgs->GetSize() > 0 && aEventArgs->GetBool(0);
+
+    // The trade service touches the inventory and the network, so run on the game thread.
+    World::Get().GetRunner().Queue([acEventName, cFirst, cSecond, cFlag]() {
+        auto& trade = World::Get().GetTradeService();
+        if (acEventName == "tradeInvite")
+            trade.Invite(cFirst);
+        else if (acEventName == "tradeAccept")
+            trade.Accept(cFirst);
+        else if (acEventName == "tradeDecline")
+            trade.Decline(cFirst);
+        else if (acEventName == "tradeCancel")
+            trade.Cancel();
+        else if (acEventName == "tradeSetOffer")
+            trade.SetOfferCount(cFirst, cSecond);
+        else if (acEventName == "tradeSetReady")
+            trade.SetReady(cFlag);
+    });
+}
+
+void OverlayClient::ProcessBloodlineMessage(const std::string& acEventName, CefRefPtr<CefListValue> aEventArgs)
+{
+    const int cPlayerId = aEventArgs->GetSize() > 0 ? aEventArgs->GetInt(0) : 0;
+    const int cGift = aEventArgs->GetSize() > 1 ? aEventArgs->GetInt(1) : 0;
+    if (cGift < 0 || cGift >= static_cast<int>(BloodGift::Count))
+        return;
+
+    // The bloodline service reads the player's spells and race and talks to the network, so run on the game thread.
+    World::Get().GetRunner().Queue([acEventName, cPlayerId, cGift]() {
+        auto& bloodline = World::Get().GetBloodlineService();
+        if (acEventName == "bloodlineAsk")
+            bloodline.Ask(cPlayerId, static_cast<BloodGift>(cGift));
+        else if (acEventName == "bloodlineAccept")
+            bloodline.Accept(cPlayerId);
+        else if (acEventName == "bloodlineDecline")
+            bloodline.Decline(cPlayerId);
+        else if (acEventName == "bloodlineCancel")
+            bloodline.Cancel();
+    });
+}
+
+void OverlayClient::ProcessFastTravelMessage(const std::string& acEventName, CefRefPtr<CefListValue> aEventArgs)
+{
+    const uint32_t cPlayerId = aEventArgs->GetSize() > 0 ? static_cast<uint32_t>(aEventArgs->GetInt(0)) : 0;
+
+    // Joining sends a teleport request and reads the player's state, so run on the game thread.
+    World::Get().GetRunner().Queue([acEventName, cPlayerId]() {
+        auto& fastTravel = World::Get().GetFastTravelService();
+        if (acEventName == "fastTravelJoin")
+            fastTravel.Join(cPlayerId);
+        else if (acEventName == "fastTravelDecline")
+            fastTravel.Decline(cPlayerId);
+    });
+}
+
+void OverlayClient::ProcessEmoteMessage(const std::string& acEventName, CefRefPtr<CefListValue> aEventArgs)
+{
+    const String cEvent = aEventArgs->GetSize() > 0 ? String(aEventArgs->GetString(0).ToString()) : String();
+
+    // Emotes play animations and the wheel toggles the overlay, so run on the game thread.
+    World::Get().GetRunner().Queue([acEventName, cEvent]() {
+        auto& emotes = World::Get().ctx().at<EmoteService>();
+        if (acEventName == "emotePlay")
+            emotes.Play(cEvent);
+        else if (acEventName == "emoteStop")
+            emotes.Stop();
+        else if (acEventName == "emoteWheelClose")
+            emotes.CloseWheel();
+    });
 }
 
 void OverlayClient::ProcessToggleDebugUI()

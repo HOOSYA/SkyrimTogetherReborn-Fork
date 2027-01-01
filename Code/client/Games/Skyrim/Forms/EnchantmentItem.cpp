@@ -14,25 +14,38 @@ EnchantmentItem* EnchantmentItem::Create(const Inventory::EnchantmentData& aData
 
     ModSystem& modSystem = World::Get().GetModSystem();
 
-    GameArray<EffectItem> effects{};
-    effects.Resize(aData.Effects.size());
-    for (int i = 0; i < aData.Effects.size(); i++)
+    // The engine reads every effect's setting without checking it when it copies the effects (crash at SkyrimSE+14368C
+    // on 1.6.1170), so leave out the ones that come from a mod this client doesn't have.
+    Vector<EffectItem> resolvedEffects;
+    resolvedEffects.reserve(aData.Effects.size());
+    for (const Inventory::EffectItem& effect : aData.Effects)
     {
-        Inventory::EffectItem effect = aData.Effects[i];
+        auto* pEffectSetting = Cast<EffectSetting>(TESForm::GetById(modSystem.GetGameId(effect.EffectId)));
+        if (!pEffectSetting)
+        {
+            spdlog::warn("Dropped enchantment effect {:X}:{:X}, not found on this client (missing mod?)", effect.EffectId.ModId, effect.EffectId.BaseId);
+            continue;
+        }
 
         EffectItem effectItem{};
         effectItem.data.fMagnitude = effect.Magnitude;
         effectItem.data.iArea = effect.Area;
         effectItem.data.iDuration = effect.Duration;
         effectItem.fRawCost = effect.RawCost;
-        effectItem.pEffectSetting = Cast<EffectSetting>(TESForm::GetById(modSystem.GetGameId(effect.EffectId)));
-        if (!effectItem.pEffectSetting)
-            spdlog::error("Effect setting not found: {:X}:{:X}", effect.EffectId.ModId, effect.EffectId.BaseId);
+        effectItem.pEffectSetting = pEffectSetting;
 
         // TODO: TESCondition?
 
-        effects[i] = effectItem;
+        resolvedEffects.push_back(effectItem);
     }
+
+    if (resolvedEffects.empty())
+        return nullptr;
+
+    GameArray<EffectItem> effects{};
+    effects.Resize(resolvedEffects.size());
+    for (uint32_t i = 0; i < resolvedEffects.size(); i++)
+        effects[i] = resolvedEffects[i];
 
     BGSCreatedObjectManager* objManager = BGSCreatedObjectManager::Get();
 

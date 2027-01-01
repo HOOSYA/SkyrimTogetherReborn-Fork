@@ -13,6 +13,24 @@
 
 #include <catch2/catch.hpp>
 
+#include <Messages/TradeRequest.h>
+#include <Messages/ReviveRequest.h>
+#include <Messages/NotifyRevive.h>
+#include <Messages/BloodlineRequest.h>
+#include <Messages/NotifyBloodline.h>
+#include <Messages/RideRequest.h>
+#include <Messages/NotifyRide.h>
+#include <Messages/EmoteRequest.h>
+#include <Messages/SharedProgressRequest.h>
+#include <Messages/NotifySharedProgress.h>
+#include <Structs/ServerSettings.h>
+#include <Messages/NotifyEmote.h>
+#include <Messages/FastTravelRequest.h>
+#include <Messages/NotifyFastTravel.h>
+#include <Messages/NotifyTrade.h>
+#include <Messages/NotifySetWaypoint.h>
+#include <Messages/NotifyRemoveWaypoint.h>
+#include <Messages/NotifyPlayerPositions.h>
 #include <Messages/ClientMessageFactory.h>
 #include <Messages/ServerMessageFactory.h>
 #include <Structs/Vector2_NetQuantize.h>
@@ -631,6 +649,164 @@ TEST_CASE("Packets", "[encoding.packets]")
         REQUIRE(pMessage->GetOpcode() == sendMessage.GetOpcode());
         REQUIRE(*CastUnique<NotifyInventorySnapshot>(std::move(pMessage)) == sendMessage);
     }
+
+    GIVEN("RequestInventorySnapshot with a player-made potion")
+    {
+        Inventory::EffectItem restoreHealth;
+        restoreHealth.Magnitude = 37.5f;
+        restoreHealth.Duration = 0;
+        restoreHealth.RawCost = 0.5f;
+        restoreHealth.EffectId.BaseId = 0x3EB15;
+
+        Inventory::EffectItem fortifyHealth;
+        fortifyHealth.Magnitude = 21.f;
+        fortifyHealth.Duration = 60;
+        fortifyHealth.RawCost = 0.35f;
+        fortifyHealth.EffectId.BaseId = 0x3EAF3;
+
+        Inventory::Entry potion;
+        potion.BaseId.ModId = 0xFFFFFFFF;
+        potion.Count = 3;
+        potion.CustomAlchemy.Effects = {restoreHealth, fortifyHealth};
+
+        RequestInventorySnapshot sendMessage;
+        sendMessage.ServerId = 0x10042;
+        sendMessage.OwnershipEpoch = 7;
+        sendMessage.CurrentInventory.Entries = {potion};
+
+        Buffer buff(1000);
+        Buffer::Writer writer(&buff);
+        sendMessage.Serialize(writer);
+
+        Buffer::Reader reader(&buff);
+
+        const ClientMessageFactory factory;
+        auto pMessage = factory.Extract(reader);
+
+        REQUIRE(pMessage);
+        REQUIRE(pMessage->GetOpcode() == sendMessage.GetOpcode());
+        auto pReceived = CastUnique<RequestInventorySnapshot>(std::move(pMessage));
+        REQUIRE(*pReceived == sendMessage);
+        REQUIRE(pReceived->CurrentInventory.Entries[0].CustomAlchemy.Effects.size() == 2);
+    }
+}
+
+TEST_CASE("Player-made poison on a weapon", "[encoding.inventory]")
+{
+    Inventory::EffectItem damageHealth;
+    damageHealth.Magnitude = 10.f;
+    damageHealth.EffectId.BaseId = 0x3EB42;
+
+    Inventory::Entry dagger;
+    dagger.BaseId.BaseId = 0x1397E;
+    dagger.Count = 1;
+    dagger.ExtraPoisonId.ModId = 0xFFFFFFFF;
+    dagger.ExtraPoisonCount = 1;
+    dagger.ExtraPoisonData.IsPoison = true;
+    dagger.ExtraPoisonData.Effects = {damageHealth};
+
+    GIVEN("A round trip")
+    {
+        Buffer buff(1000);
+        Buffer::Writer writer(&buff);
+        dagger.Serialize(writer);
+
+        Buffer::Reader reader(&buff);
+        Inventory::Entry received;
+        received.Deserialize(reader);
+
+        REQUIRE(received == dagger);
+        REQUIRE(received.ContainsExtraData());
+        REQUIRE(received.ExtraPoisonData.Effects.size() == 1);
+    }
+
+    GIVEN("A plain dagger of the same kind")
+    {
+        Inventory::Entry plain;
+        plain.BaseId.BaseId = 0x1397E;
+        plain.Count = 1;
+
+        REQUIRE_FALSE(dagger.CanBeMerged(plain));
+    }
+}
+
+TEST_CASE("Player-made potion magic effects", "[encoding.inventory]")
+{
+    Inventory::EffectItem damageHealth;
+    damageHealth.Magnitude = 10.f;
+    damageHealth.EffectId.BaseId = 0x3EB42;
+
+    AddTargetRequest sendMessage;
+    sendMessage.TargetId = 0x12;
+    sendMessage.SpellId.ModId = 0xFFFFFFFF;
+    sendMessage.EffectId.BaseId = 0x3EB42;
+    sendMessage.Magnitude = 10.f;
+    sendMessage.CustomAlchemy.IsPoison = true;
+    sendMessage.CustomAlchemy.Effects = {damageHealth};
+
+    Buffer buff(1000);
+    Buffer::Writer writer(&buff);
+    sendMessage.Serialize(writer);
+
+    Buffer::Reader reader(&buff);
+    const ClientMessageFactory factory;
+    auto pMessage = factory.Extract(reader);
+
+    REQUIRE(pMessage);
+    REQUIRE(pMessage->GetOpcode() == sendMessage.GetOpcode());
+    auto pReceived = CastUnique<AddTargetRequest>(std::move(pMessage));
+    REQUIRE(*pReceived == sendMessage);
+    REQUIRE(pReceived->CustomAlchemy.IsPoison);
+}
+
+TEST_CASE("Player-made potion stacks", "[encoding.inventory]")
+{
+    Inventory::EffectItem restoreHealth;
+    restoreHealth.Magnitude = 37.5f;
+    restoreHealth.EffectId.BaseId = 0x3EB15;
+
+    Inventory::Entry potion;
+    potion.BaseId.ModId = 0xFFFFFFFF;
+    potion.Count = 2;
+    potion.CustomAlchemy.Effects = {restoreHealth};
+
+    GIVEN("The same potion from another player")
+    {
+        Inventory inventory;
+        inventory.AddOrRemoveEntry(potion);
+        inventory.AddOrRemoveEntry(potion);
+
+        REQUIRE(inventory.Entries.size() == 1);
+        REQUIRE(inventory.Entries[0].Count == 4);
+    }
+
+    GIVEN("A different potion with the same base id")
+    {
+        Inventory::Entry poison = potion;
+        poison.CustomAlchemy.IsPoison = true;
+
+        Inventory::Entry strongerPotion = potion;
+        strongerPotion.CustomAlchemy.Effects[0].Magnitude = 50.f;
+
+        Inventory inventory;
+        inventory.AddOrRemoveEntry(potion);
+        inventory.AddOrRemoveEntry(poison);
+        inventory.AddOrRemoveEntry(strongerPotion);
+
+        REQUIRE(inventory.Entries.size() == 3);
+    }
+
+    GIVEN("Taking the potion back out")
+    {
+        Inventory::Entry taken = potion;
+        taken.Count = -2;
+
+        Inventory inventory;
+        inventory.AddOrRemoveEntry(potion);
+        inventory.AddOrRemoveEntry(taken);
+
+        REQUIRE(inventory.Entries.empty());
+    }
 }
 
 TEST_CASE("StringCache", "[encoding.string_cache]")
@@ -654,5 +830,470 @@ TEST_CASE("StringCache", "[encoding.string_cache]")
         recvUpdate.DeserializeRaw(reader);
 
         REQUIRE(update == recvUpdate);
+    }
+}
+
+TEST_CASE("Trade messages", "[encoding.packets]")
+{
+    Inventory::Entry gold{};
+    gold.BaseId = GameId(0, 0xF);
+    gold.Count = 250;
+
+    Inventory::Entry potion{};
+    potion.BaseId = GameId(0xFFFFFFFF, 0);
+    potion.Count = 2;
+    potion.CustomAlchemy.Effects.push_back({10.f, 0, 0, 1.5f, GameId(0, 0x3EB15)});
+
+    SECTION("TradeRequest")
+    {
+        Buffer buff(1000);
+        TradeRequest sendMessage, recvMessage;
+        sendMessage.Action = TradeAction::UpdateOffer;
+        sendMessage.PlayerId = 7;
+        sendMessage.Ready = true;
+        sendMessage.Revision = 300;
+        sendMessage.Offer.Entries.push_back(gold);
+        sendMessage.Offer.Entries.push_back(potion);
+
+        Buffer::Writer writer(&buff);
+        sendMessage.Serialize(writer);
+        Buffer::Reader reader(&buff);
+        uint64_t trash;
+        reader.ReadBits(trash, 8);
+        recvMessage.DeserializeRaw(reader);
+
+        REQUIRE(sendMessage == recvMessage);
+        REQUIRE(recvMessage.Offer.Entries.size() == 2);
+        REQUIRE(recvMessage.Offer.Entries[1].CustomAlchemy == potion.CustomAlchemy);
+    }
+
+    SECTION("NotifyTrade")
+    {
+        Buffer buff(1000);
+        NotifyTrade sendMessage, recvMessage;
+        sendMessage.Event = TradeEvent::Closed;
+        sendMessage.PartnerId = 3;
+        sendMessage.Reason = TradeCloseReason::Failed;
+        sendMessage.SelfReady = true;
+        sendMessage.PartnerReady = false;
+        sendMessage.Revision = 300;
+        sendMessage.Items.Entries.push_back(gold);
+
+        Buffer::Writer writer(&buff);
+        sendMessage.Serialize(writer);
+        Buffer::Reader reader(&buff);
+        uint64_t trash;
+        reader.ReadBits(trash, 8);
+        recvMessage.DeserializeRaw(reader);
+
+        REQUIRE(sendMessage == recvMessage);
+        REQUIRE(recvMessage.Reason == TradeCloseReason::Failed);
+    }
+}
+
+TEST_CASE("Revive messages", "[encoding.packets]")
+{
+    {
+        Buffer buff(100);
+        ReviveRequest sendMessage, recvMessage;
+        sendMessage.Action = ReviveAction::Revive;
+        sendMessage.PlayerId = 12;
+        sendMessage.Health = 25.5f;
+        sendMessage.Seconds = 30.f;
+        Buffer::Writer writer(&buff);
+        sendMessage.Serialize(writer);
+        Buffer::Reader reader(&buff);
+        uint64_t trash;
+        reader.ReadBits(trash, 8);
+        recvMessage.DeserializeRaw(reader);
+        REQUIRE(sendMessage == recvMessage);
+    }
+    {
+        Buffer buff(100);
+        NotifyRevive sendMessage, recvMessage;
+        sendMessage.Event = ReviveEvent::Revived;
+        sendMessage.PlayerId = 3;
+        sendMessage.Health = 50.f;
+        sendMessage.Seconds = 12.5f;
+        Buffer::Writer writer(&buff);
+        sendMessage.Serialize(writer);
+        Buffer::Reader reader(&buff);
+        uint64_t trash;
+        reader.ReadBits(trash, 8);
+        recvMessage.DeserializeRaw(reader);
+        REQUIRE(sendMessage == recvMessage);
+    }
+}
+
+TEST_CASE("Bloodline messages", "[encoding.packets]")
+{
+    {
+        Buffer buff(100);
+        BloodlineRequest sendMessage, recvMessage;
+        sendMessage.Action = BloodlineAction::Decline;
+        sendMessage.PlayerId = 4097;
+        sendMessage.Gift = BloodGift::VampireLordBite;
+        sendMessage.State = Bloodline::VampireLord;
+        sendMessage.Reason = BloodlineCloseReason::TooFar;
+        sendMessage.Form = BloodForm::Werewolf;
+        Buffer::Writer writer(&buff);
+        sendMessage.Serialize(writer);
+        Buffer::Reader reader(&buff);
+        uint64_t trash;
+        reader.ReadBits(trash, 8);
+        recvMessage.DeserializeRaw(reader);
+        REQUIRE(sendMessage == recvMessage);
+    }
+    {
+        Buffer buff(100);
+        NotifyBloodline sendMessage, recvMessage;
+        sendMessage.Event = BloodlineEvent::Granted;
+        sendMessage.PlayerId = 7;
+        sendMessage.Gift = BloodGift::WerewolfBlood;
+        sendMessage.State = Bloodline::Werewolf;
+        sendMessage.Reason = BloodlineCloseReason::Completed;
+        Buffer::Writer writer(&buff);
+        sendMessage.Serialize(writer);
+        Buffer::Reader reader(&buff);
+        uint64_t trash;
+        reader.ReadBits(trash, 8);
+        recvMessage.DeserializeRaw(reader);
+        REQUIRE(sendMessage == recvMessage);
+    }
+    {
+        Buffer buff(100);
+        NotifyBloodline sendMessage, recvMessage;
+        sendMessage.Event = BloodlineEvent::Feed;
+        sendMessage.PlayerId = 3;
+        sendMessage.TargetId = 70000;
+        sendMessage.Gift = BloodGift::VampireBite;
+        sendMessage.Form = BloodForm::VampireLord;
+        Buffer::Writer writer(&buff);
+        sendMessage.Serialize(writer);
+        Buffer::Reader reader(&buff);
+        uint64_t trash;
+        reader.ReadBits(trash, 8);
+        recvMessage.DeserializeRaw(reader);
+        REQUIRE(sendMessage == recvMessage);
+        REQUIRE(recvMessage.TargetId == 70000);
+    }
+}
+
+TEST_CASE("Ride messages", "[encoding.packets]")
+{
+    {
+        Buffer buff(100);
+        RideRequest sendMessage, recvMessage;
+        sendMessage.Action = RideAction::Board;
+        sendMessage.MountId = 123456;
+        Buffer::Writer writer(&buff);
+        sendMessage.Serialize(writer);
+        Buffer::Reader reader(&buff);
+        uint64_t trash;
+        reader.ReadBits(trash, 8);
+        recvMessage.DeserializeRaw(reader);
+        REQUIRE(sendMessage == recvMessage);
+    }
+    {
+        Buffer buff(100);
+        NotifyRide sendMessage, recvMessage;
+        sendMessage.Event = RideEvent::Left;
+        sendMessage.PassengerId = 4;
+        sendMessage.DriverId = 70000;
+        sendMessage.MountId = 0x1234;
+        sendMessage.Reason = RideReason::PlayerLeft;
+        Buffer::Writer writer(&buff);
+        sendMessage.Serialize(writer);
+        Buffer::Reader reader(&buff);
+        uint64_t trash;
+        reader.ReadBits(trash, 8);
+        recvMessage.DeserializeRaw(reader);
+        REQUIRE(sendMessage == recvMessage);
+        REQUIRE(recvMessage.DriverId == 70000);
+    }
+}
+
+TEST_CASE("Ride claim messages", "[encoding.packets]")
+{
+    // Asking for the reins, and letting go of them.
+    for (const RideAction cAction : {RideAction::Claim, RideAction::Release})
+    {
+        Buffer buff(100);
+        RideRequest sendMessage, recvMessage;
+        sendMessage.Action = cAction;
+        sendMessage.MountId = 0xFFFFFF;
+        Buffer::Writer writer(&buff);
+        sendMessage.Serialize(writer);
+        Buffer::Reader reader(&buff);
+        uint64_t trash;
+        reader.ReadBits(trash, 8);
+        recvMessage.DeserializeRaw(reader);
+        REQUIRE(sendMessage == recvMessage);
+        REQUIRE(recvMessage.Action == cAction);
+        REQUIRE(recvMessage.MountId == 0xFFFFFF);
+    }
+    // The answers: granted, or lost to the player who asked first.
+    for (const RideEvent cEvent : {RideEvent::ClaimGranted, RideEvent::ClaimLost})
+    {
+        Buffer buff(100);
+        NotifyRide sendMessage, recvMessage;
+        sendMessage.Event = cEvent;
+        sendMessage.PassengerId = 2;
+        sendMessage.DriverId = cEvent == RideEvent::ClaimLost ? 1u : 2u;
+        sendMessage.MountId = 0xABCDE;
+        Buffer::Writer writer(&buff);
+        sendMessage.Serialize(writer);
+        Buffer::Reader reader(&buff);
+        uint64_t trash;
+        reader.ReadBits(trash, 8);
+        recvMessage.DeserializeRaw(reader);
+        REQUIRE(sendMessage == recvMessage);
+        REQUIRE(recvMessage.Event == cEvent);
+        REQUIRE(recvMessage.DriverId == sendMessage.DriverId);
+    }
+    // The reasons a ride ends that came with the claims.
+    for (const RideReason cReason : {RideReason::DriverGotOff, RideReason::MountDied})
+    {
+        Buffer buff(100);
+        NotifyRide sendMessage, recvMessage;
+        sendMessage.Event = RideEvent::Left;
+        sendMessage.PassengerId = 3;
+        sendMessage.DriverId = 1;
+        sendMessage.MountId = 77;
+        sendMessage.Reason = cReason;
+        Buffer::Writer writer(&buff);
+        sendMessage.Serialize(writer);
+        Buffer::Reader reader(&buff);
+        uint64_t trash;
+        reader.ReadBits(trash, 8);
+        recvMessage.DeserializeRaw(reader);
+        REQUIRE(sendMessage == recvMessage);
+        REQUIRE(recvMessage.Reason == cReason);
+    }
+}
+
+TEST_CASE("Fast travel messages", "[encoding.packets]")
+{
+    {
+        Buffer buff(200);
+        FastTravelRequest sendMessage, recvMessage;
+        sendMessage.Destination = "Whiterun";
+        sendMessage.Position.x = 19407.f;
+        sendMessage.Position.y = -14996.f;
+        sendMessage.Position.z = -4642.f;
+        Buffer::Writer writer(&buff);
+        sendMessage.Serialize(writer);
+        Buffer::Reader reader(&buff);
+        uint64_t trash;
+        reader.ReadBits(trash, 8);
+        recvMessage.DeserializeRaw(reader);
+        REQUIRE(sendMessage == recvMessage);
+        REQUIRE(recvMessage.Destination == "Whiterun");
+    }
+    {
+        Buffer buff(200);
+        NotifyFastTravel sendMessage, recvMessage;
+        sendMessage.PlayerId = 70000;
+        sendMessage.Username = "Lydia";
+        sendMessage.Destination = "Dragon Bridge";
+        Buffer::Writer writer(&buff);
+        sendMessage.Serialize(writer);
+        Buffer::Reader reader(&buff);
+        uint64_t trash;
+        reader.ReadBits(trash, 8);
+        recvMessage.DeserializeRaw(reader);
+        REQUIRE(sendMessage == recvMessage);
+        REQUIRE(recvMessage.PlayerId == 70000);
+        REQUIRE(recvMessage.Username == "Lydia");
+    }
+}
+
+TEST_CASE("Bloodline gift rules", "[encoding.bloodline]")
+{
+    // Regular vampires and Vampire Lords are kept apart.
+    REQUIRE(CanGiveBloodGift(Bloodline::Vampire, BloodGift::VampireBite));
+    REQUIRE_FALSE(CanGiveBloodGift(Bloodline::Vampire, BloodGift::VampireLordBite));
+    REQUIRE(CanGiveBloodGift(Bloodline::VampireLord, BloodGift::VampireLordBite));
+    REQUIRE(CanGiveBloodGift(Bloodline::VampireLord, BloodGift::VampireBite));
+    REQUIRE(CanGiveBloodGift(Bloodline::Werewolf, BloodGift::WerewolfBlood));
+    REQUIRE_FALSE(CanGiveBloodGift(Bloodline::None, BloodGift::VampireBite));
+    REQUIRE_FALSE(CanGiveBloodGift(Bloodline::Vampire, BloodGift::WerewolfBlood));
+
+    REQUIRE(CanReceiveBloodGift(Bloodline::None, BloodGift::VampireBite));
+    REQUIRE_FALSE(CanReceiveBloodGift(Bloodline::Werewolf, BloodGift::VampireBite));
+    REQUIRE(CanReceiveBloodGift(Bloodline::Vampire, BloodGift::VampireLordBite));
+    REQUIRE_FALSE(CanReceiveBloodGift(Bloodline::VampireLord, BloodGift::VampireLordBite));
+    REQUIRE_FALSE(CanReceiveBloodGift(Bloodline::Vampire, BloodGift::WerewolfBlood));
+    REQUIRE_FALSE(CanReceiveBloodGift(Bloodline::Werewolf, BloodGift::WerewolfBlood));
+}
+
+TEST_CASE("Map marker messages", "[encoding.packets]")
+{
+    {
+        Buffer buff(100);
+        NotifySetWaypoint sendMessage, recvMessage;
+        sendMessage.PlayerId = 5;
+        sendMessage.Position.x = 1000.f;
+        sendMessage.Position.y = -2000.f;
+        sendMessage.Position.z = 300.f;
+        sendMessage.WorldSpaceFormID = GameId(0, 0x3C);
+        Buffer::Writer writer(&buff);
+        sendMessage.Serialize(writer);
+        Buffer::Reader reader(&buff);
+        uint64_t trash;
+        reader.ReadBits(trash, 8);
+        recvMessage.DeserializeRaw(reader);
+        REQUIRE(sendMessage == recvMessage);
+    }
+    {
+        Buffer buff(100);
+        NotifyRemoveWaypoint sendMessage, recvMessage;
+        sendMessage.PlayerId = 9;
+        Buffer::Writer writer(&buff);
+        sendMessage.Serialize(writer);
+        Buffer::Reader reader(&buff);
+        uint64_t trash;
+        reader.ReadBits(trash, 8);
+        recvMessage.DeserializeRaw(reader);
+        REQUIRE(sendMessage == recvMessage);
+    }
+
+    GIVEN("NotifyPlayerPositions")
+    {
+        NotifyPlayerPositions sendMessage, recvMessage;
+        NotifyPlayerPositions::Entry outside{};
+        outside.PlayerId = 3;
+        outside.WorldSpaceId = GameId(0, 0x3C);
+        outside.Position.x = 17230.f;
+        outside.Position.y = -44408.f;
+        outside.Position.z = -128.f;
+        outside.Heading = 1.25f;
+        NotifyPlayerPositions::Entry inside = outside;
+        inside.PlayerId = 600;
+        inside.Inside = true;
+        inside.ColorIndex = 11;
+        sendMessage.Players.push_back(outside);
+        sendMessage.Players.push_back(inside);
+
+        Buffer buff(1000);
+        Buffer::Writer writer(&buff);
+        sendMessage.Serialize(writer);
+        Buffer::Reader reader(&buff);
+        uint64_t trash;
+        reader.ReadBits(trash, 8);
+        recvMessage.DeserializeRaw(reader);
+        REQUIRE(sendMessage == recvMessage);
+        REQUIRE(recvMessage.Players.size() == 2);
+        REQUIRE(recvMessage.Players[1].Inside);
+        REQUIRE(recvMessage.Players[1].ColorIndex == 11);
+    }
+}
+
+TEST_CASE("Emote messages", "[encoding.packets]")
+{
+    {
+        Buffer buff(200);
+        EmoteRequest sendMessage, recvMessage;
+        sendMessage.Event = "IdleSitCrossLeggedEnter";
+        sendMessage.Looping = true;
+        Buffer::Writer writer(&buff);
+        sendMessage.Serialize(writer);
+        Buffer::Reader reader(&buff);
+        uint64_t trash;
+        reader.ReadBits(trash, 8);
+        recvMessage.DeserializeRaw(reader);
+        REQUIRE(sendMessage == recvMessage);
+    }
+    {
+        // Stopping: no event.
+        Buffer buff(200);
+        NotifyEmote sendMessage, recvMessage;
+        sendMessage.PlayerId = 70000;
+        Buffer::Writer writer(&buff);
+        sendMessage.Serialize(writer);
+        Buffer::Reader reader(&buff);
+        uint64_t trash;
+        reader.ReadBits(trash, 8);
+        recvMessage.DeserializeRaw(reader);
+        REQUIRE(sendMessage == recvMessage);
+        REQUIRE(recvMessage.Event.empty());
+        REQUIRE(recvMessage.PlayerId == 70000);
+    }
+    {
+        Buffer buff(200);
+        NotifyEmote sendMessage, recvMessage;
+        sendMessage.PlayerId = 3;
+        sendMessage.Event = "IdleWave";
+        Buffer::Writer writer(&buff);
+        sendMessage.Serialize(writer);
+        Buffer::Reader reader(&buff);
+        uint64_t trash;
+        reader.ReadBits(trash, 8);
+        recvMessage.DeserializeRaw(reader);
+        REQUIRE(sendMessage == recvMessage);
+        REQUIRE(!recvMessage.Looping);
+    }
+}
+
+TEST_CASE("Shared progress messages", "[encoding.packets]")
+{
+    {
+        Buffer buff(8000);
+        SharedProgressRequest sendMessage, recvMessage;
+        sendMessage.TargetId = 7;
+        sendMessage.Payload.Kind = SharedProgressKind::Quests;
+        for (uint32_t i = 0; i < SharedProgressPayload::kMaxEntries; ++i)
+            sendMessage.Payload.Entries.push_back({GameId(i % 5, 0xD0000 + i), i | SharedProgressPayload::kQuestCompleted});
+        Buffer::Writer writer(&buff);
+        sendMessage.Serialize(writer);
+        Buffer::Reader reader(&buff);
+        uint64_t trash;
+        reader.ReadBits(trash, 8);
+        recvMessage.DeserializeRaw(reader);
+        REQUIRE(sendMessage == recvMessage);
+        REQUIRE(recvMessage.Payload.GetFeature() == kShareQuests);
+    }
+    {
+        Buffer buff(300);
+        NotifySharedProgress sendMessage, recvMessage;
+        sendMessage.PlayerId = 70000;
+        sendMessage.Username = "Lydia";
+        sendMessage.Payload.Kind = SharedProgressKind::NewsEntered;
+        sendMessage.Payload.Entries.push_back({GameId(0, 0x18C91), 0});
+        sendMessage.Payload.Text = "Bleak Falls Barrow";
+        Buffer::Writer writer(&buff);
+        sendMessage.Serialize(writer);
+        Buffer::Reader reader(&buff);
+        uint64_t trash;
+        reader.ReadBits(trash, 8);
+        recvMessage.DeserializeRaw(reader);
+        REQUIRE(sendMessage == recvMessage);
+        REQUIRE(recvMessage.Payload.GetFeature() == kShareNews);
+    }
+    {
+        // More entries than a message holds: refused as a whole.
+        Buffer buff(8000);
+        SharedProgressPayload sent, received;
+        sent.Kind = SharedProgressKind::Keys;
+        sent.Entries.resize(SharedProgressPayload::kMaxEntries + 1);
+        Buffer::Writer writer(&buff);
+        sent.Serialize(writer);
+        Buffer::Reader reader(&buff);
+        received.Deserialize(reader);
+        REQUIRE(received.Kind == SharedProgressKind::Count);
+        REQUIRE(received.Entries.empty());
+        REQUIRE(received.GetFeature() == 0);
+    }
+    {
+        Buffer buff(300);
+        ServerSettings sent, received;
+        sent.ReviveWindow = 30.f;
+        sent.SharedProgress = kShareKeys | kShareCatchUp;
+        sent.QuestBlocklist = "MQ102,0x3AC44";
+        Buffer::Writer writer(&buff);
+        sent.Serialize(writer);
+        Buffer::Reader reader(&buff);
+        received.Deserialize(reader);
+        REQUIRE(sent == received);
     }
 }

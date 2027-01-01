@@ -21,6 +21,16 @@
 #include <Services/CombatService.h>
 #include <Services/WeatherService.h>
 #include <Services/MapService.h>
+#include <Services/SteamJoinService.h>
+#include <Services/ReviveService.h>
+#include <Services/BloodlineService.h>
+#include <Services/RideService.h>
+#include <Services/FastTravelService.h>
+#include <Services/SkyBuildService.h>
+#include <Services/HearthfireService.h>
+#include <Services/RaceMenuService.h>
+#include <Services/EmoteService.h>
+#include <Services/SharedProgressService.h>
 
 #include <Events/PreUpdateEvent.h>
 #include <Events/UpdateEvent.h>
@@ -45,6 +55,7 @@ World::World()
     ctx().emplace<CalendarService>(*this, m_dispatcher, m_transport);
     ctx().emplace<QuestService>(*this, m_dispatcher);
     ctx().emplace<PartyService>(*this, m_dispatcher, m_transport);
+    ctx().emplace<TradeService>(*this, m_dispatcher, m_transport);
     ctx().emplace<ActorValueService>(*this, m_dispatcher, m_transport);
     ctx().emplace<InventoryService>(*this, m_dispatcher, m_transport);
     ctx().emplace<MagicService>(*this, m_dispatcher, m_transport);
@@ -54,6 +65,16 @@ World::World()
     ctx().emplace<CombatService>(*this, m_transport, m_dispatcher);
     ctx().emplace<WeatherService>(*this, m_transport, m_dispatcher);
     ctx().emplace<MapService>(*this, m_dispatcher, m_transport);
+    ctx().emplace<SteamJoinService>(*this, m_dispatcher, m_transport);
+    ctx().emplace<ReviveService>(*this, m_dispatcher, m_transport);
+    ctx().emplace<BloodlineService>(*this, m_dispatcher, m_transport);
+    ctx().emplace<RideService>(*this, m_dispatcher, m_transport);
+    ctx().emplace<FastTravelService>(*this, m_dispatcher, m_transport);
+    ctx().emplace<SkyBuildService>(*this, m_dispatcher, m_transport);
+    ctx().emplace<HearthfireService>(*this, m_dispatcher, m_transport);
+    ctx().emplace<RaceMenuService>(*this, m_dispatcher, m_transport);
+    ctx().emplace<EmoteService>(*this, m_dispatcher, m_transport);
+    ctx().emplace<SharedProgressService>(*this, m_dispatcher, m_transport);
 
     BehaviorVar::Get()->Init();
 }

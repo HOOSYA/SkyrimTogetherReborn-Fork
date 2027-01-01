@@ -7,6 +7,7 @@
 #include <Services/InventoryService.h>
 #include <Services/QuestService.h>
 #include <Services/TransportService.h>
+#include <Services/RideService.h>
 
 #include <Games/References.h>
 #include <Games/Misc/SubtitleManager.h>
@@ -18,6 +19,7 @@
 #include <BranchInfo.h>
 #include <Components.h>
 
+#include <Games/Animation/PairedAnimation.h>
 #include <Systems/InterpolationSystem.h>
 #include <Systems/AnimationSystem.h>
 #include <Systems/CacheSystem.h>
@@ -236,6 +238,13 @@ void CharacterService::OnActorAdded(const ActorAddedEvent& acEvent) noexcept
 {
     Actor* pActor = Cast<Actor>(TESForm::GetById(acEvent.FormId));
 
+    // Discovery and this event can be a frame apart, enough for the game to delete a temporary actor in between
+    if (!pActor)
+    {
+        spdlog::warn("Added actor {:X} no longer exists", acEvent.FormId);
+        return;
+    }
+
     if (acEvent.FormId == 0x14)
     {
         pActor->GetExtension()->SetPlayer(true);
@@ -254,7 +263,6 @@ void CharacterService::OnActorAdded(const ActorAddedEvent& acEvent) noexcept
 
     if (it != std::end(view))
     {
-        Actor* pActor = Cast<Actor>(TESForm::GetById(acEvent.FormId));
         pActor->GetExtension()->SetRemote(true);
 
         entity = *it;
@@ -504,7 +512,26 @@ void CharacterService::OnAssignCharacter(const AssignCharacterResponse& acMessag
 
         ReconcileActorData(cEntity, pActor, acMessage.OwnershipEpoch, actorData, true, false);
 
-        MoveActor(pActor, acMessage.WorldSpaceId, acMessage.CellId, acMessage.Position);
+        // An actor that follows this player (a follower) can belong to an owner who has it in another interior. Moving it
+        // there unloads it here, the game adds it back beside the player, and ownership sends it away again, several times a
+        // second, until a 3D load still running on a worker finds it without a cell and crashes. Move it once, and when it
+        // comes straight back leave it here; the owner's movement updates take over.
+        const TESObjectCELL* pPlayerCell = PlayerCharacter::Get()->parentCell;
+        const bool cToOtherInterior = !acMessage.WorldSpaceId && pPlayerCell && m_world.GetModSystem().GetGameId(acMessage.CellId) != pPlayerCell->formID;
+        bool cCameBack = false;
+        if (cToOtherInterior)
+        {
+            constexpr auto cReturnWindow = std::chrono::seconds(30);
+            const auto cNow = std::chrono::steady_clock::now();
+            const auto cMovedIt = m_interiorMoves.find(pActor->formID);
+            cCameBack = cMovedIt != m_interiorMoves.end() && cNow - cMovedIt->second < cReturnWindow;
+            m_interiorMoves[pActor->formID] = cNow;
+        }
+
+        if (cCameBack)
+            spdlog::info("Not moving remote actor {:X} to its owner's interior {:X} again, it came straight back", pActor->formID, acMessage.CellId.BaseId);
+        else
+            MoveActor(pActor, acMessage.WorldSpaceId, acMessage.CellId, acMessage.Position);
 
         // The owner's leveled pick rides the assignment response for actors we discovered ourselves
         ApplyLeveledNpcPick(pActor, acMessage.LeveledNpcPickId);
@@ -565,8 +592,6 @@ void CharacterService::OnCharacterSpawn(const CharacterSpawnRequest& acMessage) 
     {
         TESNPC* pNpc = nullptr;
 
-        entity = m_world.create();
-
         if (acMessage.BaseId != GameId{})
         {
             // Prefer the owner's resolved leveled pick over the lossy template base
@@ -582,11 +607,13 @@ void CharacterService::OnCharacterSpawn(const CharacterSpawnRequest& acMessage) 
                 return;
             }
 
+            entity = m_world.create();
             pNpc->Deserialize(acMessage.AppearanceBuffer, acMessage.ChangeFlags);
         }
         else
         {
             // Players and npcs with temporary ref ids and base ids (usually random events)
+            entity = m_world.create();
             pNpc = TESNPC::Create(acMessage.AppearanceBuffer, acMessage.ChangeFlags);
             FaceGenSystem::Setup(m_world, *entity, acMessage.FaceTints);
         }
@@ -985,6 +1012,9 @@ void CharacterService::OnBeastFormChange(const BeastFormChangeEvent& acEvent) co
     auto view = m_world.view<FormIdComponent>();
 
     const auto it = std::find_if(view.begin(), view.end(), [view](auto entity) { return view.get<FormIdComponent>(entity).Id == 0x14; });
+    // Not connected (or not spawned on the server yet): nobody has a copy to update.
+    if (it == view.end())
+        return;
 
     std::optional<uint32_t> serverIdRes = Utils::GetServerId(*it);
     if (!serverIdRes.has_value())
@@ -1058,6 +1088,10 @@ void CharacterService::OnMountEvent(const MountEvent& acEvent) const noexcept
         mountOwnershipEpoch = pMountRemoteComponent->OwnershipEpoch;
     }
     else
+        return;
+
+    // The server gave this horse's reins to someone else and we're getting off it: don't ask again.
+    if (m_world.GetRideService().IsGivingUpMount(mountServerId))
         return;
 
     MountRequest request{};
@@ -1156,6 +1190,13 @@ void CharacterService::OnNotifyNewPackage(const NotifyNewPackage& acMessage) con
     }
 
     TESPackage* pPackage = Cast<TESPackage>(pPackageForm);
+
+    // The actor can be gone here while its owner still sends updates for it
+    if (!pActor || !pPackage)
+    {
+        spdlog::warn("Skipped package {:X} for actor {:X}, actor found: {}, package found: {}", cPackageFormId, formIdComponent.Id, pActor != nullptr, pPackage != nullptr);
+        return;
+    }
 
     pActor->SetPackage(pPackage);
 }
@@ -1889,11 +1930,15 @@ void CharacterService::RunLocalUpdates() const noexcept
     static uint32_t snapshotCount = 0;
 
     const auto now = std::chrono::steady_clock::now();
-    if (now - lastSnapshotTimePoint < cDelayBetweenSnapshots)
+    // A horse someone sits behind its rider on, and that rider, go out every frame: the passenger's copy elsewhere sits
+    // on the horse's copy, see RideService::IsPriorityActor
+    const bool cIsDue = now - lastSnapshotTimePoint >= cDelayBetweenSnapshots;
+    if (!cIsDue && !RideService::HasPriorityActors())
         return;
 
-    lastSnapshotTimePoint = now;
-    const bool cIsFullSnapshot = ++snapshotCount % cLowPrioritySnapshotDivider == 0;
+    if (cIsDue)
+        lastSnapshotTimePoint = now;
+    const bool cIsFullSnapshot = cIsDue && ++snapshotCount % cLowPrioritySnapshotDivider == 0;
 
     RequestActionEvents actionsMessage;
 
@@ -1918,6 +1963,9 @@ void CharacterService::RunLocalUpdates() const noexcept
         // corpse slides/twitches on other clients. ActorValueService::RunDeathStateUpdates already sent the
         // one-time death notice so every client ragdolls the body locally; nothing more to stream here.
         if (pActor->IsDead())
+            continue;
+
+        if (!cIsDue && !RideService::IsPriorityActor(pActor->formID))
             continue;
 
         // Remote clients play actions on the same timeline as movement, by the time playback reaches an action it waits
@@ -1953,6 +2001,10 @@ void CharacterService::RunRemoteUpdates() noexcept
     // Interpolation has to keep running even if the actor is not in view, otherwise we will never know if we need to spawn it
     auto interpolatedEntities = m_world.view<RemoteComponent, InterpolationComponent>();
 
+    // A player riding a horse someone sits behind is played back on the horse's timeline, after it: both come from the
+    // same client, so they stay together on the horse, see RideService::RiddenMountOf
+    Vector<std::pair<Actor*, uint32_t>> riders;
+
     for (auto entity : interpolatedEntities)
     {
         auto* pFormIdComponent = m_world.try_get<FormIdComponent>(entity);
@@ -1965,7 +2017,48 @@ void CharacterService::RunRemoteUpdates() noexcept
             pActor = Cast<Actor>(pForm);
         }
 
+        // In a paired idle the game moves the actor itself, see PairedAnimation. A passenger sits on a horse where
+        // the ride puts them, and a rider getting on or off is moved by the mount animation, see RideService.
+        if (pActor && (PairedAnimation::IsPlaying(pActor->formID) || RideService::IsSeated(pActor->formID) || RideService::IsMounting(pActor->formID)))
+            continue;
+
+        if (pActor)
+        {
+            if (const uint32_t cMountFormId = RideService::RiddenMountOf(pActor->formID))
+            {
+                riders.push_back({pActor, cMountFormId});
+                continue;
+            }
+        }
+
         InterpolationSystem::Update(pActor, interpolationComponent, cNow);
+    }
+
+    for (const auto& [pRider, mountFormId] : riders)
+    {
+        const InterpolationComponent* pMountInterpolation = nullptr;
+        entt::entity riderEntity = entt::null;
+        for (auto entity : interpolatedEntities)
+        {
+            const auto* pFormIdComponent = m_world.try_get<FormIdComponent>(entity);
+            if (!pFormIdComponent)
+                continue;
+            if (pFormIdComponent->Id == mountFormId)
+                pMountInterpolation = &interpolatedEntities.get<InterpolationComponent>(entity);
+            else if (pFormIdComponent->Id == pRider->formID)
+                riderEntity = entity;
+        }
+        if (riderEntity == entt::null)
+            continue;
+        auto& riderInterpolation = interpolatedEntities.get<InterpolationComponent>(riderEntity);
+        if (pMountInterpolation && pMountInterpolation->Clock.IsRunning())
+        {
+            const double cMountTick = pMountInterpolation->Clock.GetRenderTick();
+            InterpolationSystem::Update(pRider, riderInterpolation, cNow, &cMountTick);
+            RideService::PinRider(pRider, Cast<Actor>(TESForm::GetById(mountFormId)));
+        }
+        else
+            InterpolationSystem::Update(pRider, riderInterpolation, cNow);
     }
 
     auto animatedView = m_world.view<RemoteComponent, RemoteAnimationComponent, InterpolationComponent, FormIdComponent>();
@@ -1977,7 +2070,7 @@ void CharacterService::RunRemoteUpdates() noexcept
 
         auto* pForm = TESForm::GetById(formIdComponent.Id);
         auto* pActor = Cast<Actor>(pForm);
-        if (!pActor)
+        if (!pActor || PairedAnimation::IsPlaying(pActor->formID) || RideService::IsSeated(pActor->formID))
             continue;
 
         // Actions run on the clock the interpolation pass above just advanced, so the body and its animations stay in step

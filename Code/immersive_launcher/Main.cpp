@@ -7,6 +7,7 @@
 
 #include "utils/ComUtils.h"
 #include "script_extender/SEMemoryBlock.h"
+#include "loader/RuntimeFiles.h"
 
 #include <TiltedCore/Platform.hpp>
 
@@ -52,6 +53,10 @@ int main(int argc, char** argv)
         Die(L"Failed to pre-reserve script extender zone.\nAsk Force!");
         return -1;
     }
+
+    // libcef.dll is delay-loaded and comes from the official Skyrim Together Reborn files; check they are there.
+    if (!loader::CheckOfficialRuntimeFiles())
+        return -1;
 
     PreloadSystemDlls();
     CoreStubsInit();

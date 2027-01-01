@@ -1,3 +1,4 @@
+#include <Games/Animation/PairedAnimation.h>
 #include <Games/References.h>
 #include <Games/Skyrim/EquipManager.h>
 #include <AI/AIProcess.h>
@@ -24,6 +25,7 @@
 #include <Games/TES.h>
 #include <World.h>
 #include <Services/PapyrusService.h>
+#include <Services/RideService.h>
 
 #include <Forms/ActorValueInfo.h>
 #include <Forms/TESRace.h>
@@ -44,6 +46,8 @@
 #include <ExtraData/ExtraTextDisplayData.h>
 #include <Forms/EnchantmentItem.h>
 #include <Forms/AlchemyItem.h>
+#include <Forms/SpellItem.h>
+#include <Forms/TESShout.h>
 #include <Forms/TESObjectCELL.h>
 
 #include <Structs/Skyrim/AnimationGraphDescriptor_BHR_Master.h>
@@ -227,7 +231,14 @@ GamePtr<Actor> Actor::Create(TESNPC* apBaseForm) noexcept
     if (pCell && !(pCell->cellFlags & 1))
         pCell = nullptr;
 
-    ModManager::Get()->Spawn(position, rotation, pCell, pWorldSpace, pActor);
+    // A failed placement leaves the actor without a form id or handle, and nothing but the GamePtr here holds it. Don't
+    // let callers queue engine work on an actor that is freed as soon as they drop it.
+    const uint32_t cHandle = ModManager::Get()->Spawn(position, rotation, pCell, pWorldSpace, pActor);
+    if (cHandle == 0 || pActor->formID == 0)
+    {
+        spdlog::error("Actor::Create: failed to place an actor with base form {:X}", apBaseForm ? apBaseForm->formID : 0);
+        return {};
+    }
 
     pActor->ForcePosition(position);
 
@@ -694,25 +705,40 @@ void Actor::SetMagicEquipment(const MagicEquipment& acEquipment) noexcept
     auto* pEquipManager = EquipManager::Get();
     auto& modSystem = World::Get().GetModSystem();
 
-    if (acEquipment.LeftHandSpell)
+    // The owner may use magic from a mod this client doesn't have, so only equip what exists here
+    const auto equipHandSpell = [&](const GameId& acSpellId, const uint32_t aSlot, const char* apHand)
     {
-        uint32_t mainHandWeaponId = modSystem.GetGameId(acEquipment.LeftHandSpell);
-        spdlog::debug("Setting left hand spell: {:X}", mainHandWeaponId);
-        pEquipManager->EquipSpell(this, TESForm::GetById(mainHandWeaponId), 0);
-    }
+        const uint32_t cSpellId = modSystem.GetGameId(acSpellId);
+        auto* pSpell = Cast<MagicItem>(TESForm::GetById(cSpellId));
+        if (!pSpell)
+        {
+            spdlog::warn("Actor {:X}: skipped {} hand spell {:X}:{:X}, not found on this client (missing mod?)", formID, apHand, acSpellId.ModId, acSpellId.BaseId);
+            return;
+        }
+
+        spdlog::debug("Setting {} hand spell: {:X}", apHand, cSpellId);
+        pEquipManager->EquipSpell(this, pSpell, aSlot);
+    };
+
+    if (acEquipment.LeftHandSpell)
+        equipHandSpell(acEquipment.LeftHandSpell, 0, "left");
 
     if (acEquipment.RightHandSpell)
-    {
-        uint32_t secondaryHandWeaponId = modSystem.GetGameId(acEquipment.RightHandSpell);
-        spdlog::debug("Setting right hand spell: {:X}", secondaryHandWeaponId);
-        pEquipManager->EquipSpell(this, TESForm::GetById(secondaryHandWeaponId), 1);
-    }
+        equipHandSpell(acEquipment.RightHandSpell, 1, "right");
 
     if (acEquipment.Shout)
     {
         uint32_t shoutId = modSystem.GetGameId(acEquipment.Shout);
-        spdlog::debug("Setting shout: {:X}", shoutId);
-        pEquipManager->EquipShout(this, TESForm::GetById(shoutId));
+        TESForm* pShout = TESForm::GetById(shoutId);
+
+        // The voice slot holds either a shout or a power, which is a spell
+        if (Cast<TESShout>(pShout) || Cast<MagicItem>(pShout))
+        {
+            spdlog::debug("Setting shout: {:X}", shoutId);
+            pEquipManager->EquipShout(this, pShout);
+        }
+        else
+            spdlog::warn("Actor {:X}: skipped shout {:X}:{:X}, not found on this client (missing mod?)", formID, acEquipment.Shout.ModId, acEquipment.Shout.BaseId);
     }
 }
 
@@ -911,7 +937,8 @@ char TP_MAKE_THISCALL(HookSetPosition, Actor, NiPoint3& aPosition)
     const auto pExtension = apThis ? apThis->GetExtension() : nullptr;
     const auto bIsRemote = pExtension && pExtension->IsRemote();
 
-    if (bIsRemote && !ScopedReferencesOverride::IsOverriden())
+    // A paired idle moves both actors into place, see PairedAnimation.
+    if (bIsRemote && !ScopedReferencesOverride::IsOverriden() && !PairedAnimation::IsPlaying(apThis->formID))
         return 1;
 
     // Don't interfere with non actor references, or the player, or if we are calling our self
@@ -924,6 +951,23 @@ char TP_MAKE_THISCALL(HookSetPosition, Actor, NiPoint3& aPosition)
     apThis->SetPosition(aPosition, false);
 
     return 1;
+}
+
+TP_THIS_FUNCTION(TMoveToEditorLocation, bool, TESObjectREFR, const TESObjectCELL* apUnloadingCell, bool);
+static TMoveToEditorLocation* RealMoveToEditorLocation = nullptr;
+
+bool TP_MAKE_THISCALL(HookMoveToEditorLocation, TESObjectREFR, const TESObjectCELL* apUnloadingCell, bool aUnk)
+{
+    // Before the game frees a cell, it sends the actors that walked into it back to where they belong. HookSetPosition would keep
+    // remote ones in place: the game then frees the cell with them still in it, and crashes when it removes them from it.
+    auto* pActor = Cast<Actor>(apThis);
+    if (apUnloadingCell && pActor && pActor->GetExtension()->IsRemote())
+    {
+        ScopedReferencesOverride recursionGuard;
+        return TiltedPhoques::ThisCall(RealMoveToEditorLocation, apThis, apUnloadingCell, aUnk);
+    }
+
+    return TiltedPhoques::ThisCall(RealMoveToEditorLocation, apThis, apUnloadingCell, aUnk);
 }
 
 TP_THIS_FUNCTION(TForceState, void, Actor, const NiPoint3&, float, float, TESObjectCELL*, TESWorldSpace*, bool);
@@ -1066,10 +1110,8 @@ void TP_MAKE_THISCALL(HookAddInventoryItem, Actor, TESBoundObject* apItem, Extra
 {
     if (!ScopedInventoryOverride::IsOverriden())
     {
-        auto& modSystem = World::Get().GetModSystem();
-
         Inventory::Entry item{};
-        modSystem.GetServerModId(apItem->formID, item.BaseId);
+        TESObjectREFR::SetItemBase(item, apItem);
         item.Count = aCount;
 
         if (apExtraData)
@@ -1078,6 +1120,7 @@ void TP_MAKE_THISCALL(HookAddInventoryItem, Actor, TESBoundObject* apItem, Extra
         QueueActorInventoryChange(InventoryChangeEvent(apThis->formID, std::move(item)), apOldOwner);
     }
 
+    ScopedAddInventoryItemOverride _;
     TiltedPhoques::ThisCall(RealAddInventoryItem, apThis, apItem, apExtraData, aCount, apOldOwner);
 }
 
@@ -1085,10 +1128,8 @@ void* TP_MAKE_THISCALL(HookPickUpObject, Actor, TESObjectREFR* apObject, int32_t
 {
     if (!ScopedInventoryOverride::IsOverriden())
     {
-        auto& modSystem = World::Get().GetModSystem();
-
         Inventory::Entry item{};
-        modSystem.GetServerModId(apObject->baseForm->formID, item.BaseId);
+        TESObjectREFR::SetItemBase(item, apObject->baseForm);
         item.Count = aCount;
 
         if (apObject->GetExtraDataList())
@@ -1111,10 +1152,8 @@ void Actor::PickUpObject(TESObjectREFR* apObject, int32_t aCount, bool aUnk1, fl
 
 void* TP_MAKE_THISCALL(HookDropObject, Actor, void* apResult, TESBoundObject* apObject, ExtraDataList* apExtraData, int32_t aCount, NiPoint3* apLocation, NiPoint3* apRotation)
 {
-    auto& modSystem = World::Get().GetModSystem();
-
     Inventory::Entry item{};
-    modSystem.GetServerModId(apObject->formID, item.BaseId);
+    TESObjectREFR::SetItemBase(item, apObject);
     item.Count = -aCount;
 
     if (apExtraData)
@@ -1133,7 +1172,10 @@ void Actor::DropOrPickUpObject(const Inventory::Entry& arEntry, NiPoint3* apLoca
 
     ModSystem& modSystem = World::Get().GetModSystem();
 
-    uint32_t objectId = modSystem.GetGameId(arEntry.BaseId);
+    // Player-made potions and poisons are rebuilt from their effects, see TESObjectREFR::AddOrRemoveItem.
+    CreatedAlchemyItemRef createdAlchemy(arEntry.CustomAlchemy.IsEmpty() ? nullptr : AlchemyItem::Create(arEntry.CustomAlchemy));
+
+    uint32_t objectId = createdAlchemy.pItem ? createdAlchemy.pItem->formID : modSystem.GetGameId(arEntry.BaseId);
     TESBoundObject* pObject = Cast<TESBoundObject>(TESForm::GetById(objectId));
     if (!pObject)
     {
@@ -1249,8 +1291,9 @@ void Actor::SpeakSound(const char* pFile)
 
 char TP_MAKE_THISCALL(HookActorProcess, Actor, float aDeltaTime)
 {
-    // Suppress local movement for remote actors, but preserve controller timing.
-    if (apThis->GetExtension()->IsRemote())
+    // Suppress local movement for remote actors, but preserve controller timing. In a paired idle the game moves them.
+    // The local player sitting behind another player on a horse is held in place by the ride, not moved by the game.
+    if ((apThis->GetExtension()->IsRemote() && !PairedAnimation::IsPlaying(apThis->formID)) || RideService::HoldsInPlace(apThis))
     {
         if (apThis->currentProcess)
         {
@@ -1260,7 +1303,10 @@ char TP_MAKE_THISCALL(HookActorProcess, Actor, float aDeltaTime)
         return 0;
     }
 
-    return TiltedPhoques::ThisCall(RealActorProcess, apThis, aDeltaTime);
+    const char cResult = TiltedPhoques::ThisCall(RealActorProcess, apThis, aDeltaTime);
+    // A horse carrying a passenger has just moved: the passenger goes with it, see RideService.
+    RideService::OnActorProcessed(apThis);
+    return cResult;
 }
 
 TP_THIS_FUNCTION(TProcessTracking, void, Actor, float aDelta);
@@ -1309,6 +1355,7 @@ static TiltedPhoques::Initializer s_actorHooks(
     {
         POINTER_SKYRIMSE(TActorProcess, s_actorProcess, 37356);
         POINTER_SKYRIMSE(TSetPosition, s_setPosition, 19790);
+        POINTER_SKYRIMSE(TMoveToEditorLocation, s_moveToEditorLocation, 19516);
         POINTER_SKYRIMSE(TRemoveSpell, s_removeSpell, 38717);
         POINTER_SKYRIMSE(TCharacterConstructor, s_characterCtor, 40245);
         POINTER_SKYRIMSE(TCharacterConstructor2, s_characterCtor2, 40246);
@@ -1333,6 +1380,7 @@ static TiltedPhoques::Initializer s_actorHooks(
 
         RealActorProcess = s_actorProcess.Get();
         RealSetPosition = s_setPosition.Get();
+        RealMoveToEditorLocation = s_moveToEditorLocation.Get();
         RealRemoveSpell = s_removeSpell.Get();
         FUNC_GetActorLocation = s_GetActorLocation.Get();
         RealCharacterConstructor = s_characterCtor.Get();
@@ -1357,6 +1405,7 @@ static TiltedPhoques::Initializer s_actorHooks(
         TP_HOOK(&RealActorProcess, HookActorProcess);
         TP_HOOK(&RealProcessTracking, HookProcessTracking);
         TP_HOOK(&RealSetPosition, HookSetPosition);
+        TP_HOOK(&RealMoveToEditorLocation, HookMoveToEditorLocation);
         TP_HOOK(&RealRemoveSpell, HookRemoveSpell);
         TP_HOOK(&RealCharacterConstructor, HookCharacterConstructor);
         TP_HOOK(&RealCharacterConstructor2, HookCharacterConstructor2);

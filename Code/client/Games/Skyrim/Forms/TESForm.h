@@ -10,14 +10,19 @@ enum class FormType : uint8_t
     Container = 28,
     Door = 29,
     Ingredient = 30,
+    Static = 34,
     Weapon = 41,
     Ammo = 42,
     Npc = 43,
     LeveledCharacter = 44,
+    KeyMaster = 45,
     Alchemy = 46,
     LeveledItem = 53,
     Character = 62,
+    WorldSpace = 71,
     QuestItem = 77,
+    WordOfPower = 118,
+    Shout = 119,
     Count = 0x87
 };
 
@@ -37,6 +42,7 @@ struct TESForm : BaseFormComponent
     {
         DELETED = 1 << 5,
         DISABLED = 1 << 0xB,
+        PLAYER_KNOWS = 1 << 6, // words of power, enchantments
         IGNORE_FRIENDLY_HITS = 1 << 0x14,
         STILL_LOADING = 1 << 0x15,
     };
