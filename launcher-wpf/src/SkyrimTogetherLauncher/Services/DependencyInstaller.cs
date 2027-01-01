@@ -26,6 +26,11 @@ public sealed class DependencyInstaller
     public const string AddressLibraryNexusPageUrl =
         "https://www.nexusmods.com/skyrimspecialedition/mods/32444?tab=files";
 
+    // Optional: only needed for the RaceMenu-look-sharing co-op feature (character appearance
+    // sync) - unlike SKSE/Address Library, the game runs fine without it.
+    public const string RaceMenuNexusPageUrl =
+        "https://www.nexusmods.com/skyrimspecialedition/mods/19080?tab=files";
+
     public static bool IsSkseInstalled(string gameRoot) =>
         File.Exists(Path.Combine(gameRoot, "skse64_loader.exe"));
 
@@ -46,6 +51,11 @@ public sealed class DependencyInstaller
     public static void OpenAddressLibraryDownloadPage()
     {
         Process.Start(new ProcessStartInfo(AddressLibraryNexusPageUrl) { UseShellExecute = true });
+    }
+
+    public static void OpenRaceMenuDownloadPage()
+    {
+        Process.Start(new ProcessStartInfo(RaceMenuNexusPageUrl) { UseShellExecute = true });
     }
 
     /// <summary>

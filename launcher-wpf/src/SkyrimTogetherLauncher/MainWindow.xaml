@@ -81,28 +81,6 @@
             <Setter Property="Foreground" Value="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem}, Path=Foreground}" />
         </Style>
 
-        <Style x:Key="ModListItem" TargetType="ListBoxItem">
-            <Setter Property="Padding" Value="0" />
-            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="ListBoxItem">
-                        <Border x:Name="Border" Background="Transparent" BorderBrush="{StaticResource PanelBorderBrush}" BorderThickness="0,0,0,1">
-                            <ContentPresenter Margin="12,10" />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="Border" Property="Background" Value="#1C1712" />
-                            </Trigger>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Border" Property="Background" Value="#15120D" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
         <Style x:Key="NavLabel" TargetType="TextBlock">
             <Setter Property="FontFamily" Value="{StaticResource DisplayFont}" />
             <Setter Property="FontSize" Value="13" />
@@ -206,6 +184,12 @@
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="&#xE774;" Style="{StaticResource NavIcon}" />
                                 <TextBlock Text="NEXUS" Style="{StaticResource NavLabel}" />
+                            </StackPanel>
+                        </ListBoxItem>
+                        <ListBoxItem>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE9D9;" Style="{StaticResource NavIcon}" />
+                                <TextBlock Text="ДИАГНОСТИКА" Style="{StaticResource NavLabel}" />
                             </StackPanel>
                         </ListBoxItem>
                     </ListBox>
@@ -383,6 +367,18 @@
                                         <Button Content="Установить из файла" Style="{StaticResource GoldButton}" Margin="10,0,0,0"
                                                 Command="{Binding InstallAddressLibraryFromFileCommand}" />
                                     </StackPanel>
+
+                                    <TextBlock Text="RACEMENU (опционально)" Style="{StaticResource SectionHeaderText}" FontSize="15" Margin="0,28,0,12" />
+                                    <TextBlock Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,0,0,12">
+                                        Нужен для передачи внешности персонажа другим игрокам (RaceMenu sync). Без него игра и кооп работают
+                                        как обычно — ставь, только если хочешь пользоваться этой функцией.
+                                    </TextBlock>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button Content="Открыть страницу RaceMenu на Nexus" Style="{StaticResource GoldButton}"
+                                                Command="{Binding OpenRaceMenuDownloadPageCommand}" />
+                                        <Button Content="Установить из файла" Style="{StaticResource GoldButton}" Margin="10,0,0,0"
+                                                Command="{Binding InstallRaceMenuFromFileCommand}" />
+                                    </StackPanel>
                                 </StackPanel>
                             </Border>
                         </StackPanel>
@@ -393,7 +389,6 @@
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
 
@@ -402,7 +397,7 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="МОДЫ С NEXUS" Style="{StaticResource SectionHeaderText}" FontSize="22" />
+                            <TextBlock Grid.Column="0" Text="МОДЫ" Style="{StaticResource SectionHeaderText}" FontSize="22" />
                             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center"
                                         Visibility="{Binding IsNexusConnected, Converter={StaticResource BoolToVisibility}}">
                                 <TextBlock Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="0,0,10,0">
@@ -413,32 +408,33 @@
                             </StackPanel>
                         </Grid>
 
+                        <!-- Install: either the nxm:// pipeline from the embedded NEXUS tab (needs the
+                             API key below, so GetDownloadLinkAsync/GetModAsync can identify the
+                             request), or any archive already sitting on disk - no in-app search/browse,
+                             that's what the NEXUS tab's own site search is for. -->
                         <StackPanel Grid.Row="1" Margin="0,0,0,16">
                             <StackPanel Orientation="Horizontal" Visibility="{Binding IsEditingNexusKey, Converter={StaticResource BoolToVisibility}}">
                                 <TextBox Width="320" Text="{Binding NexusApiKey, UpdateSourceTrigger=PropertyChanged}" />
                                 <Button Content="Подключить" Style="{StaticResource GoldButton}" Margin="10,0,0,0" Command="{Binding ConnectNexusCommand}" />
                             </StackPanel>
-                            <StackPanel Orientation="Horizontal" Visibility="{Binding IsNexusConnected, Converter={StaticResource BoolToVisibility}}" Margin="0,8,0,0">
-                                <Button Content="В тренде" Style="{StaticResource GoldButton}" Command="{Binding LoadTrendingModsCommand}" />
-                                <Button Content="Новые" Style="{StaticResource GoldButton}" Margin="10,0,0,0" Command="{Binding LoadLatestAddedModsCommand}" />
-                                <Button Content="Обновлённые" Style="{StaticResource GoldButton}" Margin="10,0,0,0" Command="{Binding LoadLatestUpdatedModsCommand}" />
-                                <Button Content="Установить из файла" Style="{StaticResource GoldButton}" Margin="10,0,0,0" Command="{Binding InstallModFromFileCommand}" />
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal" Visibility="{Binding IsNexusConnected, Converter={StaticResource BoolToVisibility}}" Margin="0,10,0,0">
-                                <TextBox Width="320" Text="{Binding ModLookupInput, UpdateSourceTrigger=PropertyChanged}"
-                                         ToolTip="Ссылка на страницу мода (nexusmods.com/.../mods/1234) или просто ID" />
-                                <Button Content="Найти по ссылке / ID" Style="{StaticResource GoldButton}" Margin="10,0,0,0" Command="{Binding LookupModCommand}" />
+                            <TextBlock Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,8,0,0"
+                                       Visibility="{Binding IsEditingNexusKey, Converter={StaticResource BoolToVisibility}}">
+                                Нужен, чтобы лаунчер мог скачать мод, когда ты нажимаешь «Mod Manager Download» на вкладке NEXUS (ключ бесплатный, из настроек аккаунта).
+                            </TextBlock>
+                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                <Button Content="Установить из файла" Style="{StaticResource GoldButton}"
+                                        Command="{Binding InstallModFromFileCommand}" IsEnabled="{Binding IsInstalling, Converter={StaticResource Invert}}" />
                             </StackPanel>
                             <TextBox Text="{Binding ModsStatus, Mode=OneWay}" Style="{StaticResource StatusBarText}" Margin="0,10,0,0" Foreground="{StaticResource MutedTextBrush}" />
                         </StackPanel>
 
                         <!-- Installed mods: read straight from Data\ + Plugins.txt, so it shows mods
                              placed there by hand or by an older launcher build too. -->
-                        <Border Grid.Row="2" Style="{StaticResource Panel}" Padding="14,12" Margin="0,0,0,16">
+                        <Border Grid.Row="2" Style="{StaticResource Panel}" Padding="14,12">
                             <Grid>
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto" />
-                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
                                 </Grid.RowDefinitions>
 
                                 <Grid Grid.Row="0" Margin="0,0,0,8">
@@ -451,7 +447,7 @@
                                 </Grid>
 
                                 <Grid Grid.Row="1">
-                                    <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="160">
+                                    <ScrollViewer VerticalScrollBarVisibility="Auto">
                                         <ItemsControl ItemsSource="{Binding InstalledMods}">
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate>
@@ -478,72 +474,6 @@
                                 </Grid>
                             </Grid>
                         </Border>
-
-                        <Grid Grid.Row="3" Visibility="{Binding IsNexusConnected, Converter={StaticResource BoolToVisibility}}">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="16" />
-                                <ColumnDefinition Width="1.2*" />
-                            </Grid.ColumnDefinitions>
-
-                            <Border Grid.Column="0" Style="{StaticResource Panel}" Padding="0">
-                                <Grid>
-                                    <ListBox ItemsSource="{Binding Mods}" SelectedItem="{Binding SelectedMod, Mode=TwoWay}"
-                                             Background="Transparent" BorderThickness="0" ItemContainerStyle="{StaticResource ModListItem}">
-                                        <ListBox.ItemTemplate>
-                                            <DataTemplate>
-                                                <StackPanel>
-                                                    <TextBlock Text="{Binding Name}" Style="{StaticResource BodyText}" FontWeight="Bold" TextWrapping="Wrap" />
-                                                    <TextBlock Style="{StaticResource MutedText}">
-                                                        <Run Text="{Binding Author, Mode=OneWay}" />
-                                                        <Run Text=" · одобрений: " />
-                                                        <Run Text="{Binding EndorsementCount, Mode=OneWay}" />
-                                                    </TextBlock>
-                                                </StackPanel>
-                                            </DataTemplate>
-                                        </ListBox.ItemTemplate>
-                                    </ListBox>
-                                    <TextBlock Text="Загрузка..." Style="{StaticResource MutedText}" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                               Visibility="{Binding IsLoadingMods, Converter={StaticResource BoolToVisibility}}" />
-                                </Grid>
-                            </Border>
-
-                            <Border Grid.Column="2" Style="{StaticResource Panel}">
-                                <StackPanel>
-                                    <TextBlock Text="{Binding SelectedMod.Name}" Style="{StaticResource SectionHeaderText}" FontSize="16" TextWrapping="Wrap" />
-                                    <TextBlock Text="{Binding SelectedMod.Summary}" Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,0,0,12" />
-                                    <Button Content="Открыть страницу на Nexus" Style="{StaticResource GoldButton}" HorizontalAlignment="Left"
-                                            Command="{Binding OpenModPageCommand}" CommandParameter="{Binding SelectedMod}" Margin="0,0,0,16" />
-
-                                    <TextBlock Text="Файлы" Style="{StaticResource SectionHeaderText}" FontSize="14" />
-                                    <ItemsControl ItemsSource="{Binding SelectedModFiles}">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate>
-                                                <Border BorderBrush="{StaticResource PanelBorderBrush}" BorderThickness="0,0,0,1" Padding="0,8">
-                                                    <Grid>
-                                                        <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="*" />
-                                                            <ColumnDefinition Width="Auto" />
-                                                        </Grid.ColumnDefinitions>
-                                                        <StackPanel Grid.Column="0">
-                                                            <TextBlock Text="{Binding Name}" Style="{StaticResource BodyText}" TextWrapping="Wrap" />
-                                                            <TextBlock Style="{StaticResource MutedText}">
-                                                                <Run Text="{Binding Version, Mode=OneWay}" />
-                                                                <Run Text=" · " />
-                                                                <Run Text="{Binding CategoryName, Mode=OneWay}" />
-                                                            </TextBlock>
-                                                        </StackPanel>
-                                                        <Button Grid.Column="1" Content="Установить" Style="{StaticResource GoldButton}" Padding="12,4"
-                                                                Command="{Binding DataContext.InstallModFileCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                                CommandParameter="{Binding}" />
-                                                    </Grid>
-                                                </Border>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                </StackPanel>
-                            </Border>
-                        </Grid>
                     </Grid>
 
                     <!-- Nexus: embedded browser pre-filtered to Skyrim SE mods, so clicking the
@@ -574,6 +504,95 @@
                                 </StackPanel>
                             </Grid>
                         </Border>
+                    </Grid>
+
+                    <!-- Диагностика: crash dumps from the game (next to SkyrimSE.exe, written by the
+                         client's own crash handler) plus the launcher's own error log, so a bad mod
+                         install has something attachable to a bug report instead of just "it crashed". -->
+                    <Grid Margin="36,28,36,32" Visibility="{Binding SelectedTab, Converter={StaticResource IntEqualsToVisibility}, ConverterParameter=5}">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <Grid Grid.Row="0" Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="ДИАГНОСТИКА" Style="{StaticResource SectionHeaderText}" FontSize="22" />
+                            <Button Grid.Column="1" Content="Обновить" Style="{StaticResource GoldButton}" Padding="12,4" Command="{Binding RefreshDiagnosticsCommand}" />
+                        </Grid>
+
+                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                            <StackPanel Margin="0,0,16,0">
+                                <TextBlock Text="ДАМПЫ КРАШЕЙ ИГРЫ" Style="{StaticResource SectionHeaderText}" FontSize="16" />
+                                <TextBlock Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,0,0,10">
+                                    Если игра вылетела, дамп (.dmp) появляется рядом с SkyrimSE.exe в папке игры. Приложи его к репорту о баге.
+                                </TextBlock>
+                                <Button Content="Открыть папку игры" Style="{StaticResource GoldButton}" HorizontalAlignment="Left" Margin="0,0,0,10"
+                                        Command="{Binding OpenCrashDumpsFolderCommand}" />
+                                <Border Style="{StaticResource Panel}" Padding="14,12" Margin="0,0,0,24">
+                                    <Grid>
+                                        <ItemsControl ItemsSource="{Binding CrashDumps}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border BorderBrush="{StaticResource PanelBorderBrush}" BorderThickness="0,0,0,1" Padding="0,8">
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="*" />
+                                                                <ColumnDefinition Width="Auto" />
+                                                                <ColumnDefinition Width="Auto" />
+                                                            </Grid.ColumnDefinitions>
+                                                            <TextBlock Grid.Column="0" Text="{Binding DisplayName}" Style="{StaticResource BodyText}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                                            <TextBlock Grid.Column="1" Text="{Binding ModifiedDisplay}" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="10,0" />
+                                                            <Button Grid.Column="2" Content="Копировать путь" Style="{StaticResource GoldButton}" Padding="10,2"
+                                                                    Command="{Binding DataContext.CopyDiagnosticPathCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                    CommandParameter="{Binding}" />
+                                                        </Grid>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <TextBlock Text="Крашей не найдено — и пусть так и будет." Style="{StaticResource MutedText}"
+                                                   Visibility="{Binding CrashDumps.Count, Converter={StaticResource IntEqualsToVisibility}, ConverterParameter=0}" />
+                                    </Grid>
+                                </Border>
+
+                                <TextBlock Text="ЛОГИ ЛАУНЧЕРА" Style="{StaticResource SectionHeaderText}" FontSize="16" />
+                                <TextBlock Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,0,0,10">
+                                    Если сам лаунчер падает или показывает ошибку — запись об этом попадает сюда.
+                                </TextBlock>
+                                <Button Content="Открыть папку логов" Style="{StaticResource GoldButton}" HorizontalAlignment="Left" Margin="0,0,0,10"
+                                        Command="{Binding OpenLauncherLogsFolderCommand}" />
+                                <Border Style="{StaticResource Panel}" Padding="14,12">
+                                    <Grid>
+                                        <ItemsControl ItemsSource="{Binding LauncherLogs}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border BorderBrush="{StaticResource PanelBorderBrush}" BorderThickness="0,0,0,1" Padding="0,8">
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="*" />
+                                                                <ColumnDefinition Width="Auto" />
+                                                                <ColumnDefinition Width="Auto" />
+                                                            </Grid.ColumnDefinitions>
+                                                            <TextBlock Grid.Column="0" Text="{Binding DisplayName}" Style="{StaticResource BodyText}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                                            <TextBlock Grid.Column="1" Text="{Binding ModifiedDisplay}" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="10,0" />
+                                                            <Button Grid.Column="2" Content="Копировать путь" Style="{StaticResource GoldButton}" Padding="10,2"
+                                                                    Command="{Binding DataContext.CopyDiagnosticPathCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                    CommandParameter="{Binding}" />
+                                                        </Grid>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <TextBlock Text="Пока всё тихо." Style="{StaticResource MutedText}"
+                                                   Visibility="{Binding LauncherLogs.Count, Converter={StaticResource IntEqualsToVisibility}, ConverterParameter=0}" />
+                                    </Grid>
+                                </Border>
+                            </StackPanel>
+                        </ScrollViewer>
                     </Grid>
                 </Grid>
             </Grid>

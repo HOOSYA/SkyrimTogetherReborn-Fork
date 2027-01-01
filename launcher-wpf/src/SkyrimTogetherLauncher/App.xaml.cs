@@ -4,6 +4,7 @@ using System.IO.Pipes;
 using System.Windows;
 using System.Windows.Threading;
 using Microsoft.Win32;
+using SkyrimTogetherLauncher.Services;
 
 namespace SkyrimTogetherLauncher;
 
@@ -24,6 +25,8 @@ public partial class App : Application
     {
         base.OnStartup(e);
         DispatcherUnhandledException += OnDispatcherUnhandledException;
+        AppDomain.CurrentDomain.UnhandledException += OnAppDomainUnhandledException;
+        TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
 
         RegisterNxmProtocolHandler();
 
@@ -114,7 +117,22 @@ public partial class App : Application
 
     private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
+        DiagnosticsService.LogException(e.Exception, "UI thread exception");
         MessageBox.Show($"Произошла ошибка: {e.Exception.Message}", "SkyrimX Coop", MessageBoxButton.OK, MessageBoxImage.Error);
         e.Handled = true;
+    }
+
+    // Background-thread exceptions (e.g. from the nxm pipe server's Task.Run loop) never reach
+    // DispatcherUnhandledException above - without this they'd crash the whole app silently.
+    private void OnAppDomainUnhandledException(object sender, UnhandledExceptionEventArgs e)
+    {
+        if (e.ExceptionObject is Exception ex)
+            DiagnosticsService.LogException(ex, "Unhandled background exception");
+    }
+
+    private void OnUnobservedTaskException(object? sender, UnobservedTaskExceptionEventArgs e)
+    {
+        DiagnosticsService.LogException(e.Exception, "Unobserved task exception");
+        e.SetObserved();
     }
 }
