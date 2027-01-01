@@ -220,11 +220,15 @@ void TP_MAKE_THISCALL(HookAddSkillExperience, PlayerCharacter, int32_t aSkill, f
 
     spdlog::debug("Skill (AVI): {}, experience: {}", aSkill, deltaExperience);
 
+    // Track any skill gain as a fallback target for incoming party XP sync, not just the
+    // combat skills below - otherwise a player who hasn't personally used one of those 9
+    // skills yet (e.g. relying on sneak, armor, lockpicking) keeps LastUsedCombatSkill at -1
+    // and OnNotifySyncExperience silently drops every bit of XP synced from party kills.
+    spdlog::debug("Set new last used skill to {}.", aSkill);
+    PlayerCharacter::LastUsedCombatSkill = aSkill;
+
     if (combatSkills.contains(aSkill))
     {
-        spdlog::debug("Set new last used combat skill to {}.", aSkill);
-        PlayerCharacter::LastUsedCombatSkill = aSkill;
-
         World::Get().GetRunner().Trigger(AddExperienceEvent(deltaExperience));
     }
 }

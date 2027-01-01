@@ -1913,6 +1913,13 @@ void CharacterService::RunLocalUpdates() const noexcept
         if (!pActor)
             continue;
 
+        // Once dead, the body is driven by local Havok ragdoll, not the animation graph. Streaming that as a
+        // movement snapshot makes remote clients replay the ragdoll's physics jitter as "movement", i.e. the
+        // corpse slides/twitches on other clients. ActorValueService::RunDeathStateUpdates already sent the
+        // one-time death notice so every client ragdolls the body locally; nothing more to stream here.
+        if (pActor->IsDead())
+            continue;
+
         // Remote clients play actions on the same timeline as movement, by the time playback reaches an action it waits
         // for the snapshot after it anyway, so sending actions along with that snapshot doesn't delay them
         AnimationSystem::SerializeActions(actionsMessage, localComponent, animationComponent);
