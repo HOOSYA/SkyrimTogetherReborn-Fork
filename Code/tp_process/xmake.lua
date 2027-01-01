@@ -1,8 +1,7 @@
 
 target("TPProcess")
     set_kind("binary")
-    -- Own name so the add-on sits beside the official Skyrim Together files instead of replacing them.
-    set_basename("TPProcessButBetter")
+    set_basename("TPProcess")
     set_group("Client")
 
     if is_plat("windows") then

@@ -5,7 +5,7 @@
 
 namespace
 {
-// Every TPProcessButBetter.exe (renderer, GPU, network...) is started by the game, which hosts the CEF browser
+// Every TPProcess.exe (renderer, GPU, network...) is started by the game, which hosts the CEF browser
 // process. If the game is killed or crashes, CEF does not always take these helpers down with it, so they were
 // left running. This watches the process that started us and ends this helper as soon as it is gone.
 DWORD FindParentProcessId() noexcept
@@ -86,12 +86,6 @@ void StartParentWatchdog() noexcept
 int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine, int nCmdShow)
 {
     StartParentWatchdog();
-
-    // libcef.dll is delay-loaded from the official Skyrim Together Reborn folder the game passes in (under Mod
-    // Organizer 2 this program's own mod folder has no copy of it).
-    wchar_t runtimeDir[MAX_PATH]{};
-    if (GetEnvironmentVariableW(L"STBB_RUNTIME_DIR", runtimeDir, MAX_PATH) > 0)
-        SetDllDirectoryW(runtimeDir);
 
     return TiltedPhoques::UIMain(lpCmdLine, hInstance, []() { return new ProcessHandler; });
 }

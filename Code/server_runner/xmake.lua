@@ -25,12 +25,7 @@ local function build_runner()
 end
 
 target("SkyrimServerRunner")
-    -- On Windows the add-on ships beside the official server files, so it uses its own names.
-    if is_plat("windows") then
-        set_basename("SkyrimTogetherButBetterServer")
-    else
-        set_basename("SkyrimTogetherServer")
-    end
+    set_basename("SkyrimTogetherServer")
     add_defines("TARGET_PREFIX=\"st\"")
     -- we want uniform names for both runner and dll under windows for
     -- scripting/ux reasons

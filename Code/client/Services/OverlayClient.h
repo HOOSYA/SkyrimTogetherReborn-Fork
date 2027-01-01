@@ -4,10 +4,8 @@
 
 struct TransportService;
 
-// The add-on ships beside the official Skyrim Together files without replacing them,
-// so its overlay UI and CEF helper process have their own names.
-inline constexpr wchar_t kOverlayUiFolder[] = L"UIButBetter";
-inline constexpr wchar_t kOverlayProcessName[] = L"TPProcessButBetter.exe";
+inline constexpr wchar_t kOverlayUiFolder[] = L"UI";
+inline constexpr wchar_t kOverlayProcessName[] = L"TPProcess.exe";
 
 namespace TiltedPhoques
 {

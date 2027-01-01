@@ -1,11 +1,10 @@
-# Skyrim Together But Better
+# SkyrimX Coop
 
-An unofficial add-on for [Skyrim Together Reborn](https://github.com/tiltedphoques/TiltedEvolution) (TiltedEvolution)
-with extra co-op features. All credit for Skyrim Together goes to the Tilted Phoques team; this repository only adds
-the changes below on top of their `dev` branch, under the same GPL-3.0 license.
-
-**Latest: [v1.5](https://github.com/IAREBENCH6969/skyrim-together-but-better/releases/tag/v1.5-addon)**, a small add-on that
-installs beside the official Skyrim Together Reborn files and replaces none of them.
+A fork of [Skyrim Together Reborn](https://github.com/tiltedphoques/TiltedEvolution) (TiltedEvolution) with our own
+fixes plus the full feature set of [Skyrim Together But Better](https://github.com/IAREBENCH6969/skyrim-together-but-better)
+merged in directly, so none of it needs a separate add-on install. All credit for the base mod goes to the Tilted
+Phoques team, and for the features below to IAREBENCH6969; this repository builds on both under the same GPL-3.0
+license. Comes with its own WPF launcher (`launcher-wpf/`) for installing, updating and managing mods.
 
 ## Features
 
@@ -49,8 +48,8 @@ installs beside the official Skyrim Together Reborn files and replaces none of t
 - **Steam join**: friends join the host's session from the Steam friends list, no port forwarding needed.
 - **Party re-invite fix**: a player can be invited again after missing or declining an invite.
 
-Every player and the server host need the add-on. Add-on players can't join normal Skyrim Together servers, and normal
-players can't join add-on servers.
+Every player and the server host need this same fork and build. It does not interoperate with stock Skyrim Together
+Reborn or with the original Skyrim Together But Better add-on servers/clients.
 
 ## Requirements
 
@@ -58,27 +57,17 @@ players can't join add-on servers.
 - **[SKSE64](https://skse.silverlock.org/)** for that game version.
 - **[Address Library for SKSE Plugins](https://www.nexusmods.com/skyrimspecialedition/mods/32444)** by meh321: the newest
   "All in one" file that includes `versionlib-1-7-104-0.bin`.
-- **[Skyrim Together Reborn](https://www.nexusmods.com/skyrimspecialedition/mods/69993)** 1.8.1 or newer, installed and
-  working.
 - Optional: **[SkyBuild](https://www.nexusmods.com/skyrimspecialedition/mods/196275)** 0.0.3b for shared building, with
-  the co-op `SkyBuild.dll` from the release zip in place of its own.
+  the co-op `SkyBuild.dll` built from `Tools/skybuild-coop` in place of its own.
 - Optional: **[RaceMenu](https://www.nexusmods.com/skyrimspecialedition/mods/19080)** 0.5.0.0 (for 1.7.104) to share
   RaceMenu looks.
 
 ## Download and install
 
-Download `SkyrimTogetherButBetter-v1.5-addon.zip` from the
-[Releases](https://github.com/IAREBENCH6969/skyrim-together-but-better/releases) page. Full steps for Mod Organizer 2,
-Vortex and manual installs are in the README inside the zip. In short:
-
-1. Install Skyrim Together Reborn the normal way and check it starts.
-2. Install the add-on. In MO2, install the zip as its own mod and tick it, next to the ticked Skyrim Together Reborn
-   mod; nothing is copied or merged, the add-on uses the official files where they are. With Vortex or by hand, its
-   files go into the same `SkyrimTogetherReborn` folder. Nothing official is overwritten; the add-on's files have
-   their own names: `SkyrimTogetherButBetter.exe`, `EarlyLoadButBetter.dll`, `TPProcessButBetter.exe`,
-   `SkyrimTogetherButBetterServer.exe`, `STServerButBetter.dll` and the `UIButBetter` folder.
-3. Start the game with **SkyrimTogetherButBetter.exe**, and host with **SkyrimTogetherButBetterServer.exe**.
-   The official `SkyrimTogether.exe` still starts plain Skyrim Together.
+Use the launcher (`SkyrimX Coop Launcher.exe`) from this fork's releases — it installs the game files, SKSE, Address
+Library and mods, and launches and hosts the game. It starts the game with `SkyrimTogether.exe` and hosts with
+`SkyrimTogetherServer.exe`, same names as stock Skyrim Together Reborn, since this fork fully replaces it rather than
+installing beside it.
 
 ## Changelog
 
